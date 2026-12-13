@@ -1,0 +1,86 @@
+{
+  "ffmpeg-darwin-x64": [
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-x64",
+    "sha256:ebdddc936f61e14049a2d4b549a412b8a40deeff6540e58a9f2a2da9e6b18894"
+  ],
+  "ffprobe-darwin-arm64": [
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffprobe-darwin-arm64",
+    "sha256:bb2db6f5d8cef919da12fbf592119a987202a8c060a886f3cab091f9cab90b64"
+  ],
+  "deno-aarch64-pc-windows-msvc.zip": [
+    "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-pc-windows-msvc.zip",
+    "sha256:ff26a561821d20dde72a982a69d5db2dfc70cec75abdfdf620666f4f076d9d41"
+  ],
+  "yt-dlp_linux_aarch64": [
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux_aarch64",
+    "sha256:13bfe554bc33a4c476a57f95484ddc3003a67d57381002ce2193005b84cbb81a"
+  ],
+  "yt-dlp_macos": [
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos",
+    "sha256:1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619"
+  ],
+  "ffmpeg-linux-x64": [
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-x64",
+    "sha256:e7e7fb30477f717e6f55f9180a70386c62677ef8a4d4d1a5d948f4098aa3eb99"
+  ],
+  "deno-aarch64-apple-darwin.zip": [
+    "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-apple-darwin.zip",
+    "sha256:09a92f9c78ae8f6215631156dd5585f038aa81f9e20d185d6f8a7dcfe925e17f"
+  ],
+  "yt-dlp_linux": [
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux",
+    "sha256:57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a"
+  ],
+  "yt-dlp.exe": [
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
+    "sha256:4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6"
+  ],
+  "yt-dlp_arm64.exe": [
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_arm64.exe",
+    "sha256:3d672ebda85418e572033f6239c9f93f1c93b0db4f85460a84e62333e3e2a229"
+  ],
+  "deno-aarch64-unknown-linux-gnu.zip": [
+    "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-unknown-linux-gnu.zip",
+    "sha256:038787cef2029b4c8260abfea17bbfd7b7af2d62e023d4d629d0006848c36df1"
+  ],
+  "deno-x86_64-apple-darwin.zip": [
+    "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-apple-darwin.zip",
+    "sha256:a9b39ef1fb1839eb3a5c37573f3967ce43be4ea0cc0592cacec7a924b2f9e6cb"
+  ],
+  "ffprobe-darwin-x64": [
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffprobe-darwin-x64",
+    "sha256:fa3add0ce901f7241abe0dfc0155d958fc834aca3f8ce61f87cc712ae669c1e0"
+  ],
+  "ffprobe-linux-x64": [
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffprobe-linux-x64",
+    "sha256:4f231a1960d83e403d08f7971e271707bec278a9ae18e21b8b5b03186668450d"
+  ],
+  "ffmpeg-darwin-arm64": [
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-arm64",
+    "sha256:a90e3db6a3fd35f6074b013f948b1aa45b31c6375489d39e572bea3f18336584"
+  ],
+  "ffprobe-linux-arm64": [
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffprobe-linux-arm64",
+    "sha256:d17ae9b4c297d48e2521ba14e417bb0537c6ff77c584cdbcd6bb0d8d0307a2e8"
+  ],
+  "ffmpeg-linux-arm64": [
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-arm64",
+    "sha256:6bb182d0d75d23028db82e9e4f723ca69b853d055698486e6984ddb2c06fb8ce"
+  ],
+  "deno-x86_64-unknown-linux-gnu.zip": [
+    "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip",
+    "sha256:96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909"
+  ],
+  "deno-x86_64-pc-windows-msvc.zip": [
+    "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip",
+    "sha256:efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade"
+  ],
+  "ffmpeg-N-129944-ge061d2c014-win64-gpl.zip": [
+    "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-13-12-49/ffmpeg-N-129944-ge061d2c014-win64-gpl.zip",
+    "sha256:acd91cf543337f4b0b31231c77e494b7b96b69d7d66b6dd2137f312a7960e7d7"
+  ],
+  "ffmpeg-N-129944-ge061d2c014-winarm64-gpl.zip": [
+    "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-13-12-49/ffmpeg-N-129944-ge061d2c014-winarm64-gpl.zip",
+    "sha256:9d42ba9c0f86f232893aa93ba4049d2acb27b4c1ea93dcea2fac9b0f67172a35"
+  ]
+}

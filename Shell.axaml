@@ -1,0 +1,96 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="LimeDrop.Shell"
+    Title="LimeDrop" Icon="/logo.ico" Width="514" Height="706" MinWidth="420" MinHeight="480" WindowStartupLocation="CenterScreen"
+    Background="{DynamicResource bg}" Foreground="{DynamicResource ink}">
+  <Window.Styles>
+    <Style Selector="Button"><Setter Property="CornerRadius" Value="9"/><Setter Property="Padding" Value="11,8"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
+    <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="CornerRadius" Value="8"/><Setter Property="MinHeight" Value="38"/></Style>
+    <Style Selector="Border.card"><Setter Property="CornerRadius" Value="16"/><Setter Property="Background" Value="{DynamicResource panel}"/><Setter Property="Padding" Value="17"/></Style>
+    <Style Selector="TextBlock.sub"><Setter Property="Foreground" Value="{DynamicResource muted}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="TextBlock.heading"><Setter Property="FontSize" Value="20"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  </Window.Styles>
+  <DockPanel Margin="18,14">
+    <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="0,0,0,14">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Border Background="{DynamicResource accent}" Width="26" Height="26" CornerRadius="13"><TextBlock Text="↓" Foreground="Black" FontSize="18" HorizontalAlignment="Center"/></Border>
+        <TextBlock Grid.Column="1" Text="LimeDrop" Margin="8,0" Classes="heading"/>
+        <TextBlock Grid.Column="2" x:Name="VersionText" Classes="sub" VerticalAlignment="Center"/>
+      </Grid>
+      <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="2">
+        <Button x:Name="Home">Загрузки</Button>
+        <Button Grid.Column="1" x:Name="History">История</Button>
+        <Button Grid.Column="2" x:Name="Settings" Padding="4,8">Настройки</Button>
+        <Button Grid.Column="3" x:Name="Help">Справка</Button>
+      </Grid>
+      <Border IsVisible="False" x:Name="Notice" Background="{DynamicResource tint}" CornerRadius="12" Padding="13,10">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
+          <TextBlock x:Name="NoticeText" VerticalAlignment="Center" TextWrapping="Wrap"/>
+          <Button x:Name="Install" Grid.Column="1" FontWeight="SemiBold">Обновить</Button>
+          <Button x:Name="Dismiss" Grid.Column="2" ToolTip.Tip="Закрыть" Background="Transparent" FontSize="17">×</Button>
+        </Grid>
+      </Border>
+    </StackPanel>
+    <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto">
+      <Grid MaxWidth="610">
+        <StackPanel x:Name="DownloadPage" Spacing="12">
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock x:Name="MediaTitle" Classes="heading" TextTrimming="CharacterEllipsis" Text="Что скачать?"/>
+              <TextBlock x:Name="Summary" Classes="sub" Text="Вставьте ссылку, чтобы увидеть доступные форматы."/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox x:Name="Link" Watermark="Ссылка на публикацию или файл" CornerRadius="9" VerticalContentAlignment="Center"/>
+                <Button x:Name="Paste" Grid.Column="1">Вставить</Button>
+              </Grid>
+              <StackPanel x:Name="Form" IsVisible="False" Spacing="8">
+                <ComboBox x:Name="Part"/><ComboBox x:Name="Format"/><ComboBox x:Name="Quality"/>
+              </StackPanel>
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <TextBlock x:Name="Folder" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource muted}"/>
+                <Button x:Name="Browse" Grid.Column="1" FontSize="12">Изменить</Button><Button x:Name="Open" Grid.Column="2" FontSize="12">Открыть</Button>
+              </Grid>
+              <Button x:Name="Start" Height="44" FontWeight="Bold" Background="{DynamicResource accent}" IsEnabled="False">Скачать</Button>
+              <ProgressBar x:Name="Progress" Height="3" IsVisible="False"/>
+              <TextBlock x:Name="Status" Classes="sub" Text="YouTube   ·   Instagram   ·   прямые ссылки"/>
+            </StackPanel>
+          </Border>
+          <DockPanel><Button DockPanel.Dock="Right" FontSize="12" x:Name="RemoveDone">Убрать готовые</Button><TextBlock x:Name="Totals" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+          <TextBlock x:Name="EmptyQueue" Classes="sub" Text="Здесь появятся прогресс и время загрузки."/>
+          <StackPanel x:Name="Jobs"/>
+        </StackPanel>
+        <StackPanel x:Name="HistoryPage" IsVisible="False" Spacing="12">
+          <DockPanel><Button DockPanel.Dock="Right" x:Name="Clear">Очистить</Button><TextBlock Classes="heading" Text="История"/></DockPanel>
+          <TextBlock x:Name="Empty" Classes="sub" Text="В истории пока нет файлов."/><StackPanel x:Name="Files"/>
+        </StackPanel>
+        <StackPanel x:Name="SettingsPage" IsVisible="False" Spacing="12">
+          <Border Classes="card"><StackPanel Spacing="9">
+            <TextBlock Classes="heading" Text="Оформление"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10"><ComboBox x:Name="ThemeChoice"/><ComboBox Grid.Column="1" x:Name="ColorChoice"/></Grid>
+            <CheckBox x:Name="OnTop">Поверх других окон</CheckBox>
+          </StackPanel></Border>
+          <Border Classes="card"><StackPanel Spacing="9">
+            <TextBlock Classes="heading" Text="Загрузка"/>
+            <TextBlock Classes="sub" Text="Одновременно"/><ComboBox x:Name="Parallel"/>
+            <TextBlock Classes="sub" Text="Общий лимит скорости"/><ComboBox x:Name="Speed"/>
+            <TextBlock Classes="sub" Text="Конвертация видео"/><ComboBox x:Name="Encoder"/>
+            <CheckBox x:Name="ShowFolder">Открывать папку после загрузки</CheckBox>
+            <CheckBox x:Name="AddID">Добавлять ID к имени файла</CheckBox>
+          </StackPanel></Border>
+          <Button x:Name="Reset">Сбросить настройки</Button>
+        </StackPanel>
+        <StackPanel x:Name="HelpPage" IsVisible="False" Spacing="9">
+          <Button x:Name="Updates">Проверить обновления</Button>
+          <TextBlock x:Name="UpdateInfo" Classes="sub"/>
+          <Button x:Name="Manual">Инструкция на GitHub</Button>
+          <TextBlock Classes="sub" Text="Нажмите «Обновить» в уведомлении. LimeDrop дождётся завершения очереди и перезапустится. Крестик скрывает предложение до следующего запуска."/>
+<TextBlock FontSize="23" FontWeight="SemiBold" Text="Как скачать"/>
+<TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,18,0,20" Text="Вставьте ссылку. Дождитесь проверки и нажмите «Скачать». По умолчанию сохраняется видео, звук или оригинал фото. В карусели можно выбрать отдельный файл.&#10;&#10;Форматы конвертации зависят от найденного материала. Ограничения сайта и права доступа могут скрывать часть публикации.&#10;&#10;История хранится на этом компьютере. Её очистка не удаляет файлы."/>
+<TextBlock FontSize="17" FontWeight="SemiBold" Text="Что и откуда скачать"/>
+<TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,8,0,18" Text="YouTube и Shorts — видео, звук, обложки, обычные и автоматические субтитры SRT при наличии. Из постов сообщества можно сохранить доступные изображения.&#10;&#10;Instagram — фото и видео из открытых постов, Reels и каруселей. Можно выбрать один файл или все найденные.&#10;&#10;VK Видео, RUTUBE, TikTok, Vimeo, Dailymotion, Одноклассники, Facebook, X, Reddit, Bilibili и Twitch — отдельные видео и записи, если сайт отдаёт их без входа.&#10;&#10;SoundCloud, Bandcamp и Mixcloud — открытые треки или миксы.&#10;&#10;Прямые ссылки — изображения JPG, JPEG, PNG, WebP, BMP, GIF, AVIF, TIF, TIFF, HEIC и файлы PDF, ZIP, RAR, 7Z, TXT, CSV, JSON, SRT, VTT, ASS, DOCX, XLSX, PPTX, EPUB.&#10;&#10;Это примеры источников. Вставьте ссылку на отдельную публикацию и дождитесь списка доступных вариантов. Сайт может скрывать часть файлов или требовать вход. Загрузка целых каналов и плейлистов не предусмотрена."/>
+<TextBlock FontSize="17" FontWeight="SemiBold" Text="Форматы"/>
+<TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,8,0,18" Text="Видео — MP4, MOV, MKV, WebM, AVI, M4V, FLV, TS.&#10;&#10;Звук — MP3, M4A, AAC, WAV, FLAC, OGG, Opus, AIFF, WMA.&#10;&#10;Фото — оригинал или один кадр в JPG, PNG, WebP. Для анимированных изображений выбирайте оригинал."/>
+<TextBlock FontSize="17" FontWeight="SemiBold" Text="Как ускорить обработку"/>
+<TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,8,0,18" Text="«Оригинал» пропускает конвертацию. Режим «Быстро» по возможности меняет контейнер без пересжатия. Для Premiere Pro выберите «Для монтажа» и MP4 или MOV.&#10;&#10;С версии 3.1 совместимое видео H.264 сохраняется без пересжатия. Если нужно, меняется только звук на AAC. При полном кодировании H.264 программа пробует Intel Quick Sync и NVIDIA NVENC, затем процессор. В очереди видно, какой способ используется.&#10;&#10;Если на коротких роликах процессор быстрее, выберите «Для монтажа · только CPU». Для видео используется до 8 потоков кодировщика CPU. Новые настройки действуют на следующие задания."/>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

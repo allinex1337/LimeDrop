@@ -1,0 +1,229 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Diagnostics;
+using System.Net.Http;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Security.Cryptography;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+namespace LimeDrop;
+partial class App {
+    const string repo="allinex1337/LimeDrop";
+    static string rid=>RuntimeInformation.RuntimeIdentifier;
+    static string store=>Path.Combine(root,"versions",rid);
+    static string pointer=>Path.Combine(store,"active.txt");
+    static string relative=>OperatingSystem.IsMacOS()?"LimeDrop.app/Contents/MacOS/LimeDrop":"LimeDrop/LimeDrop"+extension;
+    static string[] tools={"yt-dlp","gallery-dl","ffprobe","ffmpeg","deno"};
+    static bool Valid(string value)=>value!=null&&Regex.IsMatch(value,@"\A\d{1,5}\.\d{1,5}\.\d{1,5}\z");
+    static readonly HttpClient github=new(){Timeout=TimeSpan.FromMinutes(45)};
+    static readonly bool testing=Environment.GetCommandLineArgs().Contains("--smoke");
+    bool installing,checking;
+    record Release(string Version,string Url,long Size,string Hash);
+    Release offered;
+    readonly DispatcherTimer poll=new(){Interval=TimeSpan.FromHours(6)};
+    CancellationTokenSource download;
+    static string restart;
+    static bool Forward(){
+        if(testing||!File.Exists(pointer))return false;
+        try{
+            var active=File.ReadAllText(pointer);
+            if(!Valid(active)||Version.Parse(active)<=Version.Parse(version))return false;
+            var target=Path.Combine(store,active,relative);
+            if(!File.Exists(target)||Path.GetFullPath(target)==Environment.ProcessPath)return false;
+            return Process.Start(new ProcessStartInfo(target){WorkingDirectory=Path.GetDirectoryName(target)})!=null;
+        }catch{return false;}
+    }
+    static void MarkReady(){
+        try{
+            if(Path.GetFullPath(Path.Combine(store,version,relative))==Environment.ProcessPath){
+                File.WriteAllText(pointer+".new",version);
+                File.Move(pointer+".new",pointer,true);
+            }
+        }catch{}
+    }
+    void InitializeUpdates(){
+        github.DefaultRequestHeaders.UserAgent.ParseAdd("LimeDrop/"+version);
+        Get<TextBlock>("VersionText").Text="v"+version;
+        Btn("Updates").Click+=async delegate{await Updates(true);};
+        Btn("Install").Click+=async delegate{await Install();};
+        Btn("Dismiss").Click+=delegate{
+            if(installing)download?.Cancel();
+            else{Get<Border>("Notice").IsVisible=false;poll.Stop();}
+        };
+        poll.Tick+=async delegate{await Updates(false);};
+        if(!testing)poll.Start();
+    }
+    static Release SelectRelease(string json){
+        using var document=JsonDocument.Parse(json);
+        var release=document.RootElement;
+        string tag=release.GetProperty("tag_name").GetString();
+        if(release.GetProperty("draft").GetBoolean()||release.GetProperty("prerelease").GetBoolean()||!tag.StartsWith("v")||!Valid(tag[1..])||Version.Parse(tag[1..])<=Version.Parse(version))return null;
+        string filename=$"LimeDrop-{tag[1..]}-{rid}.zip";
+        string url=$"https://github.com/{repo}/releases/download/{tag}/{filename}";
+        foreach(var asset in release.GetProperty("assets").EnumerateArray()){
+            if(asset.GetProperty("name").GetString()!=filename||asset.GetProperty("browser_download_url").GetString()!=url||asset.GetProperty("state").GetString()!="uploaded")continue;
+            string digest=asset.GetProperty("digest").GetString();
+            long size=asset.GetProperty("size").GetInt64();
+            if(size>0&&size<1200000000&&Regex.IsMatch(digest??"","^sha256:[a-f0-9]{64}$"))return new(tag[1..],url,size,digest[7..]);
+        }
+        throw new InvalidDataException();
+    }
+    void Notice(string text){
+        Get<TextBlock>("NoticeText").Text=text;
+        Get<Border>("Notice").IsVisible=true;
+    }
+    async Task Updates(bool manual){
+        if(checking||installing||closeRequested)return;
+        checking=true;
+        var info=Get<TextBlock>("UpdateInfo");
+        if(manual)info.Text="Проверяю…";
+        try{
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(18));
+            var json=await github.GetStringAsync($"https://api.github.com/repos/{repo}/releases/latest",timeout.Token);
+            offered=SelectRelease(json);
+            if(offered==null){info.Text="Установлена актуальная версия";Get<Border>("Notice").IsVisible=false;}
+            else{
+                Btn("Install").IsVisible=true;
+                info.Text="Доступно обновление "+offered.Version;
+                Notice(info.Text+" · "+Math.Ceiling(offered.Size/1048576d)+" МБ");
+            }
+        }catch{if(manual)info.Text="Не удалось проверить выпуск для этой системы. Попробуйте позже.";}
+        finally{checking=false;}
+    }
+    static string Unpack(string zip,string stage,Release release,CancellationToken token){
+        using(var input=File.OpenRead(zip)){
+            if(input.Length!=release.Size||!Convert.ToHexString(SHA256.HashData(input)).Equals(release.Hash,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+        }
+        using var archive=ZipFile.OpenRead(zip);
+        long total=0;
+        foreach(var entry in archive.Entries){
+            token.ThrowIfCancellationRequested();
+            string name=entry.FullName;
+            total+=entry.Length;
+            if(total>2600000000L||!name.StartsWith(relative.Split('/')[0]+"/",StringComparison.Ordinal)||name.Contains('\\')||name.Contains(':')||name.Split('/').Any(piece=>piece==".."||piece==".")||((entry.ExternalAttributes>>16)&0xf000)==0xa000)throw new InvalidDataException();
+            if(name.EndsWith('/'))continue;
+            string path=Path.GetFullPath(Path.Combine(stage,name));
+            if(!path.StartsWith(stage+Path.DirectorySeparatorChar,StringComparison.Ordinal))throw new InvalidDataException();
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            entry.ExtractToFile(path);
+        }
+        string target=Path.Combine(stage,relative);
+        foreach(string path in tools.Select(tool=>Path.Combine(Path.GetDirectoryName(target),"bin",tool+extension)).Append(target)){
+            if(!File.Exists(path))throw new InvalidDataException();
+            if(!OperatingSystem.IsWindows())File.SetUnixFileMode(path,UnixFileMode.UserRead|UnixFileMode.UserExecute|UnixFileMode.UserWrite|UnixFileMode.GroupRead|UnixFileMode.GroupExecute|UnixFileMode.OtherRead|UnixFileMode.OtherExecute);
+        }
+        return target;
+    }
+    async Task Install(){
+        if(installing||offered==null||checking||confirming||closeRequested)return;
+        var release=offered;
+        installing=true;
+        Btn("Install").IsVisible=false;
+        ToolTip.SetTip(Btn("Dismiss"),"Отменить обновление");
+        Btn("Start").IsEnabled=false;
+        download=new CancellationTokenSource();
+        var token=download.Token;
+        string temp=Path.Combine(store,"stage-"+Guid.NewGuid().ToString("N"));
+        string zip=temp+".zip";
+        try{
+            Directory.CreateDirectory(temp);
+            Notice("Скачиваю обновление…");
+            using(var response=await github.GetAsync(release.Url,HttpCompletionOption.ResponseHeadersRead,token)){
+                response.EnsureSuccessStatusCode();
+                using var input=await response.Content.ReadAsStreamAsync(token);
+                await using var output=new FileStream(zip,FileMode.CreateNew,FileAccess.Write,FileShare.None,131072,true);
+                byte[] buffer=new byte[131072];
+                int count,percent=-1;
+                while(true){
+                    using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(60));
+                    count=await input.ReadAsync(buffer,timeout.Token);
+                    if(count==0)break;
+                    if(output.Position+count>release.Size)throw new InvalidDataException();
+                    await output.WriteAsync(buffer.AsMemory(0,count),token);
+                    int next=(int)(output.Position*100/release.Size);
+                    if(next!=percent){percent=next;Notice("Обновление · "+next+"%");}
+                }
+            }
+            await Dispatcher.UIThread.InvokeAsync(()=>Notice("Проверяю обновление…"));
+            string target=await Task.Run(()=>Unpack(zip,temp,release,token),token);
+            using(var test=Process.Start(new ProcessStartInfo(target){ArgumentList={"--verify"},CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(target),RedirectStandardOutput=true})){
+                using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(40));
+                try{await test.WaitForExitAsync(timeout.Token);}
+                catch{try{test.Kill(true);}catch{} throw;}
+                if(test.ExitCode!=0||test.StandardOutput.ReadToEnd().Trim()!=release.Version)throw new InvalidDataException();
+            }
+            await Dispatcher.UIThread.InvokeAsync(async ()=>{
+                Notice("Жду завершения загрузок…");
+                while(busy||transfers.Any(entry=>!entry.Done))await Task.Delay(350,token);
+                timer.Stop();
+                await historySave;
+                token.ThrowIfCancellationRequested();
+                string final=Path.Combine(store,release.Version);
+                if(Directory.Exists(final))Directory.Move(final,temp+".previous");
+                Directory.Move(temp,final);
+                Save();
+                restart=Path.Combine(final,relative);
+                installing=false;
+                window.Close();
+            });
+        }catch(Exception error){
+            await Dispatcher.UIThread.InvokeAsync(()=>{
+                Notice(token.IsCancellationRequested?"Обновление отменено":error is InvalidDataException?"Пакет не прошёл проверку":"Обновление не установлено. Проверьте сеть и место на диске.");
+                Btn("Install").IsVisible=true;
+                Btn("Start").IsEnabled=busy||Web(Link.Text??"");
+                installing=false;
+                ToolTip.SetTip(Btn("Dismiss"),"Закрыть");
+            });
+        }finally{
+            try{File.Delete(zip);if(Directory.Exists(temp))Directory.Delete(temp,true);}catch{}
+            download.Dispose();
+        }
+    }
+    static int Verify(){
+        if(tools.Any(tool=>!File.Exists(Path.Combine(bin,tool+extension))))return 1;
+        Console.WriteLine(version);
+        return 0;
+    }
+    static void CheckPackages(){
+        string temp=Path.Combine(Path.GetTempPath(),"lime-test-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try{
+            string zip=Path.Combine(temp,"test.zip");
+            using(var archive=ZipFile.Open(zip,ZipArchiveMode.Create)){
+                foreach(string file in tools.Select(tool=>relative.Substring(0,relative.LastIndexOf('/')+1)+"bin/"+tool+extension).Append(relative)){
+                    using var writer=new StreamWriter(archive.CreateEntry(file).Open());
+                    writer.Write("test");
+                }
+            }
+            Release Example()=>new("4.1.0","",new FileInfo(zip).Length,Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip))).ToLowerInvariant());
+            string name=$"LimeDrop-4.1.0-{rid}.zip";
+            var data=JsonSerializer.Serialize(new{tag_name="v4.1.0",draft=false,prerelease=false,assets=new[]{new{name,state="uploaded",browser_download_url=$"https://github.com/{repo}/releases/download/v4.1.0/{name}",size=Example().Size,digest="sha256:"+Example().Hash}}});
+            var accepted=SelectRelease(data)??throw new Exception("Release missing");
+            if(SelectRelease(data.Replace("v4.1.0","v3.0.0"))!=null)throw new Exception("Downgrade");
+            var stage=Path.Combine(temp,"stage");
+            Unpack(zip,stage,accepted,CancellationToken.None);
+            void Reject(Release info){
+                try{Unpack(zip,Path.Combine(temp,"blocked"),info,CancellationToken.None);}
+                catch(InvalidDataException){return;}
+                throw new Exception("Unsafe archive");
+            }
+            Reject(accepted with{Hash=new string('0',64)});
+            using(var archive=ZipFile.Open(zip,ZipArchiveMode.Update))archive.CreateEntry(relative.Split('/')[0]+"/../bad");
+            Reject(Example());
+        }finally{Directory.Delete(temp,true);}
+    }
+    async Task Smoke(){
+        CheckPackages();
+        Navigate("Settings");Navigate("History");Navigate("Help");Navigate("Home");
+        Notice("Доступно обновление 4.0.1");
+        await Task.Delay(500);
+        Btn("Dismiss").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        if(Get<Border>("Notice").IsVisible)throw new Exception("Notification still visible");
+        window.Close();
+    }
+}

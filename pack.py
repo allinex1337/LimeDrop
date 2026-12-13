@@ -1,0 +1,84 @@
+import hashlib
+import json
+import os
+import pathlib
+import plistlib
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as xml
+import zipfile
+
+Path = pathlib.Path
+rid = sys.argv[1]
+system, arch = rid.split("-")
+version = xml.parse("LimeDrop.csproj").findtext(".//Version")
+windows = system == "win"
+mac = system == "osx"
+suffix = ".exe" if windows else ""
+bundle = Path("package/LimeDrop.app" if mac else "package/LimeDrop")
+output = bundle / "Contents/MacOS" if mac else bundle
+tools = output / "bin"
+deps = json.loads(Path("deps.json").read_text(encoding="utf-8"))
+tools.mkdir(parents=True)
+run = lambda *args: subprocess.run(args, check=True, timeout=600)
+run("dotnet","publish","-c","Release","-r",rid,"-o",str(output))
+exe = output / ("LimeDrop"+suffix)
+def fetch(name):
+    url, digest = deps[name]
+    file = Path("downloads") / name
+    file.parent.mkdir(exist_ok=True)
+    run("curl","--fail","--location","--retry","4","--proto","=https","-o",str(file),url)
+    if "sha256:"+hashlib.sha256(file.read_bytes()).hexdigest()!=digest:
+        raise ValueError(name)
+    return file
+
+def unpack(file, name):
+    with zipfile.ZipFile(file) as archive:
+        entry, = [item for item in archive.namelist() if item.split("/")[-1]==name+suffix]
+        with archive.open(entry) as source, (tools/(name+suffix)).open("wb") as target:
+            shutil.copyfileobj(source,target)
+
+yt = {"win-x64":"yt-dlp.exe","win-arm64":"yt-dlp_arm64.exe","osx-arm64":"yt-dlp_macos","osx-x64":"yt-dlp_macos","linux-x64":"yt-dlp_linux","linux-arm64":"yt-dlp_linux_aarch64"}
+shutil.copyfile(fetch(yt[rid]),tools/("yt-dlp"+suffix))
+triple = {"win":"pc-windows-msvc","osx":"apple-darwin","linux":"unknown-linux-gnu"}[system]
+cpu = "aarch64" if arch=="arm64" else "x86_64"
+unpack(fetch("deno-"+cpu+"-"+triple+".zip"),"deno")
+if windows:
+    tail = "-winarm64-gpl.zip" if arch=="arm64" else "-win64-gpl.zip"
+    ffmpeg = fetch(next(name for name in deps if name.endswith(tail)))
+    for tool in ["ffmpeg","ffprobe"]:
+        unpack(ffmpeg,tool)
+else:
+    for tool in ["ffmpeg","ffprobe"]:
+        shutil.copyfile(fetch(tool+"-"+("darwin" if mac else "linux")+"-"+arch),tools/tool)
+
+Path("gallery_entry.py").write_text("from gallery_dl import main\nmain()\n")
+run(sys.executable,"-m","PyInstaller","--onefile","--name","gallery-dl","--collect-all","gallery_dl","gallery_entry.py")
+shutil.copyfile(Path("dist")/("gallery-dl"+suffix),tools/("gallery-dl"+suffix))
+for tool in tools.iterdir():
+    tool.chmod(0o755)
+resources = bundle/"Contents/Resources" if mac else bundle
+resources.mkdir(exist_ok=True)
+for file in ["Инструкция.txt","Components.txt","deps.json"]:
+    shutil.copyfile(file,resources/file)
+shutil.copytree("licenses",resources/"licenses")
+if mac:
+    info = dict(CFBundleIdentifier="com.allinex1337.limedrop",CFBundleExecutable="LimeDrop",CFBundlePackageType="APPL",CFBundleName="LimeDrop",CFBundleVersion=version,CFBundleShortVersionString=version,NSHighResolutionCapable=True)
+    (bundle/"Contents/Info.plist").write_bytes(plistlib.dumps(info))
+    for file in list(tools.iterdir())+[exe]:
+        run("codesign","--force","--sign","-",str(file))
+    run("codesign","--force","--sign","-",str(bundle))
+    run("codesign","--verify","--deep",str(bundle))
+for name in ["yt-dlp","gallery-dl","deno","ffmpeg","ffprobe"]:
+    run(str(tools/(name+suffix)),"-version" if name.startswith("ff") else "--version")
+run(str(tools/("ffmpeg"+suffix)),"-v","error","-f","lavfi","-i","testsrc2=s=320x240","-frames:v","5","-c:v","libx264","test.mp4")
+run(str(tools/("ffprobe"+suffix)),"-v","error","-show_entries","stream=codec_name","test.mp4")
+result = subprocess.check_output([str(exe),"--verify"],timeout=60).decode().strip()
+assert result==version,result
+prefix = ["xvfb-run","-a"] if system=="linux" else []
+subprocess.run(prefix+[str(exe),"--smoke"],timeout=90,check=True)
+with zipfile.ZipFile(f"LimeDrop-{version}-{rid}.zip","w",zipfile.ZIP_DEFLATED,compresslevel=5) as archive:
+    for file in bundle.rglob("*"):
+        if file.is_file():
+            archive.write(file,file.relative_to("package").as_posix())

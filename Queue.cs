@@ -9,11 +9,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Threading;
 
-[assembly:System.Reflection.AssemblyVersion("3.1.0.0")]
+namespace LimeDrop;
 partial class App {
     sealed class Transfer {
         public Item Source;
@@ -23,7 +20,7 @@ partial class App {
         public bool CpuOnly,Fast,AddId,Running,Done,Network;
         public readonly Stopwatch Clock=new Stopwatch();
         public readonly CancellationTokenSource Cancel=new CancellationTokenSource();
-        public IntPtr Handle;
+
         public volatile string Message="В очереди";
         public volatile int Percent=-1;
         public Border Row;
@@ -54,7 +51,7 @@ partial class App {
             }
             RefreshQueue();
         };
-        Btn("Updates").Click+=async delegate{await Updates();};
+
         pulse.Tick+=delegate{RefreshQueue();};
     }
     void ConfigureQueue(){
@@ -94,10 +91,10 @@ partial class App {
         }
     }
     void EnqueueSelection(){
-        if(busy||items.Count==0||closeRequested)return;
+        if(installing||busy||items.Count==0||closeRequested)return;
         var choice=Combo("Format").SelectedItem as Choice;
         if(choice==null)return;
-        var selected=Current()==null?items:new List<Item>{Current()};
+        var selected=CurrentItem()==null?items:new List<Item>{CurrentItem()};
         int count=selected.Count;
         foreach(var item in selected){
             var format=choice.Type=="batch"?(item.Direct?new Choice("","original",item.Ext):new Choice("","video","mp4")):choice;
@@ -105,24 +102,24 @@ partial class App {
             transfers.Add(transfer);
             AddRow(transfer);
         }
-        Link.Clear();
+        Link.Text="";
         Status("Добавлено в очередь: "+count+" · можно вставить следующую ссылку");
         Pump();
     }
     void AddRow(Transfer transfer){
         var card=new Border{Margin=new Thickness(0,7,0,0),Padding=new Thickness(11,8,8,9),CornerRadius=new CornerRadius(10)};
-        card.SetResourceReference(Border.BackgroundProperty,"panel");
+        card.Background=(IBrush)window.Resources["panel"];
         var dock=new DockPanel();
         var action=new Button{Content="Отмена",Height=30,FontSize=12,Width=75,Margin=new Thickness(6,0,0,0)};
         DockPanel.SetDock(action,Dock.Right);
         dock.Children.Add(action);
         var main=new StackPanel();
-        var name=new TextBlock{Text=transfer.Source.Name+" · "+transfer.Format.Ext.ToUpperInvariant(),TextTrimming=TextTrimming.CharacterEllipsis,ToolTip=transfer.Source.Name,FontSize=13};
+        var name=new TextBlock{Text=transfer.Source.Name+" · "+transfer.Format.Ext.ToUpperInvariant(),TextTrimming=TextTrimming.CharacterEllipsis,FontSize=13};
         var info=new TextBlock{FontSize=12,Margin=new Thickness(0,2,0,4),TextTrimming=TextTrimming.CharacterEllipsis};
-        info.SetResourceReference(TextBlock.ForegroundProperty,"muted");
+        info.Foreground=(IBrush)window.Resources["muted"];
         var progress=new ProgressBar{Height=3,BorderThickness=new Thickness(0)};
-        progress.SetResourceReference(ProgressBar.ForegroundProperty,"accent");
-        progress.SetResourceReference(ProgressBar.BackgroundProperty,"field");
+        progress.Foreground=(IBrush)window.Resources["accent"];
+        progress.Background=(IBrush)window.Resources["field"];
         main.Children.Add(name);main.Children.Add(info);main.Children.Add(progress);
         dock.Children.Add(main);card.Child=dock;
         transfer.Row=card;transfer.Info=info;transfer.Progress=progress;transfer.Action=action;
@@ -139,7 +136,7 @@ partial class App {
         transfer.Action.IsEnabled=false;
         if(transfer.Running){
             transfer.Cancel.Cancel();
-            if(transfer.Handle!=IntPtr.Zero)TerminateJobObject(transfer.Handle,1);
+
         }else Complete(transfer,"Отменено");
     }
     void Complete(Transfer transfer,string message){
@@ -147,10 +144,10 @@ partial class App {
         transfer.Running=false;transfer.Done=true;
         transfer.Report(message);
         transfer.Action.IsEnabled=true;transfer.Action.Content=transfer.Target==null?"Убрать":"Показать";
-        transfer.Progress.Visibility=Visibility.Collapsed;
-        transfer.Info.Text=Duration(transfer.Clock.Elapsed)+" · "+message;transfer.Info.ToolTip=message;
+        transfer.Progress.IsVisible=false;
+        transfer.Info.Text=Duration(transfer.Clock.Elapsed)+" · "+message;ToolTip.SetTip(transfer.Info,message);
         transfer.Cancel.Dispose();
-        if(transfer.Handle!=IntPtr.Zero){CloseHandle(transfer.Handle);transfer.Handle=IntPtr.Zero;}
+
     }
     void RefreshQueue(){
         int running=0,waiting=0;
@@ -162,7 +159,7 @@ partial class App {
             transfer.Progress.Value=Math.Max(0,transfer.Percent);
         }
         Get<TextBlock>("Totals").Text=running+waiting==0?"Очередь":"В работе: "+running+"   ·   ждут: "+waiting;
-        Get<TextBlock>("EmptyQueue").Visibility=transfers.Count==0?Visibility.Visible:Visibility.Collapsed;
+        Get<TextBlock>("EmptyQueue").IsVisible=transfers.Count==0;
         Btn("RemoveDone").IsEnabled=transfers.Any(entry=>entry.Done);
         if(running==0)pulse.Stop();else pulse.Start();
     }
@@ -197,8 +194,7 @@ partial class App {
     }
     async void Execute(Transfer transfer){
         transfer.Running=true;transfer.Clock.Start();transfer.Report("Подключение…");
-        transfer.Handle=CreateJobObject(IntPtr.Zero,null);
-        if(transfer.Handle==IntPtr.Zero){Complete(transfer,"Не удалось создать задачу.");await Task.Yield();Pump();return;}
+
         Allocate(transfer);
         try{
             transfer.Target=await Task.Run(()=>ProcessFile(transfer));
@@ -218,49 +214,38 @@ partial class App {
             try{
                 string temp=historyFile+".tmp";
                 if(snapshot.Length==0){File.Delete(historyFile);File.Delete(temp);return;}
-                File.WriteAllText(temp,Json().Serialize(snapshot),Encoding.UTF8);
+                File.WriteAllText(temp,JsonSerializer.Serialize(snapshot),Encoding.UTF8);
                 if(File.Exists(historyFile))File.Replace(temp,historyFile,null);else File.Move(temp,historyFile);
-            }catch{window.Dispatcher.BeginInvoke(new Action(()=>Status("История не сохранена. Проверьте права на папку.")));}
+            }catch{Dispatcher.UIThread.Post(new Action(()=>Status("История не сохранена. Проверьте права на папку.")));}
         },TaskScheduler.Default);
     }
-    void CloseQueue(CancelEventArgs evt){
+    bool confirming;
+    async void Closing(object sender,WindowClosingEventArgs evt){
+        if(installing||confirming){evt.Cancel=true;return;}
         if(closeRequested){evt.Cancel=busy||transfers.Any(entry=>entry.Running)||!historySave.IsCompleted;return;}
-        if(transfers.Any(entry=>!entry.Done)&&MessageBox.Show(window,"Отменить все незавершённые загрузки и выйти?","LimeDrop",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes){evt.Cancel=true;return;}
+        if(transfers.Any(entry=>!entry.Done)){
+            evt.Cancel=true;
+            confirming=true;
+            bool accepted=await Confirm("Отменить незавершённые загрузки и выйти?");
+            confirming=false;
+            if(!accepted)return;
+            closeRequested=true;
+            timer.Stop();pulse.Stop();
+            foreach(var entry in transfers.Where(entry=>!entry.Done))CancelOne(entry);
+            if(busy)Stop();
+            FinishClose();
+            return;
+        }
         timer.Stop();pulse.Stop();closeRequested=true;
         foreach(var transfer in transfers.Where(entry=>!entry.Done))CancelOne(transfer);
         if(busy)Stop();
         evt.Cancel=busy||transfers.Any(entry=>entry.Running)||!historySave.IsCompleted;
-        if(evt.Cancel){window.IsEnabled=false;window.Dispatcher.BeginInvoke(new Action(FinishClose));}
+        if(evt.Cancel){window.IsEnabled=false;Dispatcher.UIThread.Post(new Action(FinishClose));}
     }
     async void FinishClose(){
         if(busy||transfers.Any(entry=>entry.Running))return;
         await historySave;
         if(window.IsLoaded)window.Close();
     }
-    async Task Updates(){
-        var label=Get<TextBlock>("UpdateInfo");
-        Btn("Updates").IsEnabled=false;
-        try{
-            string file=Path.Combine(root,"repository.txt");
-            string repo=File.Exists(file)?File.ReadAllText(file).Trim():"";
-            if(!Regex.IsMatch(repo,@"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$")){
-                label.Text="Канал обновлений пока не подключён. Версия 3.1.0.";return;
-            }
-            label.Text="Проверяю GitHub · "+repo;
-            using(var request=new HttpRequestMessage(HttpMethod.Get,"https://api.github.com/repos/"+repo+"/releases/latest")){
-                request.Headers.UserAgent.ParseAdd("LimeDrop/3.1.0");
-                using(var response=await client.SendAsync(request)){
-                    response.EnsureSuccessStatusCode();
-                    var data=Dict(Json().DeserializeObject(await response.Content.ReadAsStringAsync()));
-                    Version version;
-                    if(!Version.TryParse(Str(data,"tag_name").TrimStart('v','V'),out version))throw new Exception();
-                    if(version<=new Version("3.1.0")){label.Text="Установлена актуальная версия · "+repo;return;}
-                    label.Text="Доступна версия "+version;
-                    if(MessageBox.Show(window,"Открыть выпуск "+version+" в браузере?\nGitHub: "+repo,"LimeDrop",MessageBoxButton.YesNo)==MessageBoxResult.Yes)
-                        Process.Start("https://github.com/"+repo+"/releases/latest");
-                }
-            }
-        }catch{label.Text="Не удалось проверить выпуск. Проверьте подключение и адрес репозитория.";}
-        finally{Btn("Updates").IsEnabled=true;}
-    }
 }
+

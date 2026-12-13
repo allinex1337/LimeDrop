@@ -8,12 +8,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Threading;
+
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
+namespace LimeDrop;
 partial class App {
     class Item {
         public string Name,Url,Ext,Kind,Cover,Id,Note;
@@ -46,7 +44,19 @@ partial class App {
     bool probing,pending,closeRequested,historyWarning;
     CancellationTokenSource cancellation;
     int generation;
-    static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=32000000,RecursionLimit=200};}
+    static object Decode(JsonElement node)=>node.ValueKind switch{
+        JsonValueKind.Array=>node.EnumerateArray().Select(Decode).ToArray(),
+        JsonValueKind.Object=>node.EnumerateObject().GroupBy(pair=>pair.Name).ToDictionary(group=>group.Key,group=>Decode(group.Last().Value)),
+        JsonValueKind.Number=>node.GetDouble(),
+        JsonValueKind.String=>node.GetString(),
+        JsonValueKind.True=>true,
+        JsonValueKind.False=>false,
+        _=>null
+    };
+    static object ParseData(string text){
+        using var doc=JsonDocument.Parse(text,new JsonDocumentOptions{MaxDepth=200});
+        return Decode(doc.RootElement);
+    }
     static Map Dict(object obj){return obj as Map??new Map();}
     static object Value(Map data,string key){object result;return data.TryGetValue(key,out result)?result:null;}
     static string Str(Map data,string key){return Convert.ToString(Value(data,key))??"";}
@@ -64,7 +74,7 @@ partial class App {
     }
     void LoadHistory(){
         if(File.Exists(historyFile)){
-            try{history.AddRange(Json().Deserialize<List<Entry>>(File.ReadAllText(historyFile)).Where(row=>row!=null&&!string.IsNullOrEmpty(row.PathName)));}
+            try{history.AddRange(JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(historyFile)).Where(row=>row!=null&&!string.IsNullOrEmpty(row.PathName)));}
             catch{historyWarning=true;Status("Не удалось прочитать историю.");}
         }
         RenderHistory();
@@ -76,15 +86,15 @@ partial class App {
     void RenderHistory(){
         var files=Get<StackPanel>("Files");
         files.Children.Clear();
-        Get<TextBlock>("Empty").Visibility=history.Count==0?Visibility.Visible:Visibility.Collapsed;
+        Get<TextBlock>("Empty").IsVisible=history.Count==0;
         Btn("Clear").IsEnabled=history.Count>0||historyWarning;
         foreach(var row in history.Take(historyLimit)){
             var group=new StackPanel{Width=336};
             group.Children.Add(new TextBlock{Text=Path.GetFileName(row.PathName),TextTrimming=TextTrimming.CharacterEllipsis});
             var info=new TextBlock{Text=row.Date+"    ·    "+row.Kind+(string.IsNullOrEmpty(row.Elapsed)?"":"    ·    "+row.Elapsed),FontSize=12};
-            info.SetResourceReference(TextBlock.ForegroundProperty,"muted");
+            info.Foreground=(IBrush)window.Resources["muted"];
             group.Children.Add(info);
-            var entry=new Button{Content=group,Height=54,ToolTip=row.PathName,Margin=new Thickness(0,0,0,6)};
+            var entry=new Button{Content=group,Height=54,Margin=new Thickness(0,0,0,6)};
             string path=row.PathName;
             entry.Click+=delegate{Reveal(path);};
             files.Children.Add(entry);
@@ -96,16 +106,16 @@ partial class App {
         }
     }
     void Changed(){
-        string pasted=Link.Text.Trim();
+        string pasted=(Link.Text??"").Trim();
         var markdown=Regex.Match(pasted,@"^\[[^\]]+\]\((https?://\S+)\)$",RegexOptions.IgnoreCase);
         if(markdown.Success){Link.Text=markdown.Groups[1].Value;return;}
         timer.Stop();generation++;
         if(busy && probing){pending=true;Stop();}
         items.Clear();
-        string value=Link.Text.Trim();
-        Get<TextBlock>("Hint").Visibility=value==""?Visibility.Visible:Visibility.Hidden;
-        Get<StackPanel>("Form").Visibility=Visibility.Collapsed;
-        Get<TextBlock>("Title").Text=value==""?"Что скачать?":"Проверка ссылки";
+        string value=(Link.Text??"").Trim();
+
+        Get<StackPanel>("Form").IsVisible=false;
+        Get<TextBlock>("MediaTitle").Text=value==""?"Что скачать?":"Проверка ссылки";
         Get<TextBlock>("Summary").Text=value==""?"Вставьте ссылку — определю тип и доступные форматы.":"Проверяю доступные файлы…";
         Btn("Start").IsEnabled=false;Btn("Start").Content="Скачать";
         Status(value==""?"YouTube   ·   Instagram   ·   прямые ссылки":"");
@@ -114,32 +124,32 @@ partial class App {
     }
     void Begin(bool probe){
         probing=probe;busy=true;cancelled=false;
-        job=CreateJobObject(IntPtr.Zero,null);
+
         cancellation=new CancellationTokenSource();
         Link.IsEnabled=Btn("Paste").IsEnabled=probe;
         Get<StackPanel>("Form").IsEnabled=false;
         Btn("Start").IsEnabled=true;Btn("Start").Content="Отменить";
-        Bar.Visibility=Visibility.Visible;Bar.IsIndeterminate=true;
-        if(job==IntPtr.Zero)throw new Exception("Не удалось начать обработку.");
+        Bar.IsVisible=true;Bar.IsIndeterminate=true;
+
     }
     void Stop(){
         cancelled=true;
         if(cancellation!=null)cancellation.Cancel();
-        if(job!=IntPtr.Zero)TerminateJobObject(job,1);
+
     }
     void End(){
-        if(job!=IntPtr.Zero){CloseHandle(job);job=IntPtr.Zero;}
+
         if(cancellation!=null){cancellation.Dispose();cancellation=null;}
         busy=probing=false;
         Link.IsEnabled=Btn("Paste").IsEnabled=Btn("Settings").IsEnabled=Btn("Browse").IsEnabled=Get<StackPanel>("Form").IsEnabled=true;
         Btn("Start").Content=items.Count>0?"Скачать":"Повторить";
-        Btn("Start").IsEnabled=Web(Link.Text.Trim());
-        Bar.Visibility=Visibility.Collapsed;
+        Btn("Start").IsEnabled=Web((Link.Text??"").Trim());
+        Bar.IsVisible=false;
         if(closeRequested){FinishClose();return;}
         if(pending){pending=false;Changed();}
     }
     async Task Analyze(){
-        string url=Link.Text.Trim();
+        string url=(Link.Text??"").Trim();
         int request=generation;
         try{
             Begin(true);
@@ -150,23 +160,23 @@ partial class App {
             changing=true;
             var part=Combo("Part");
             part.ItemsSource=items.Count>1?new[]{"Все файлы  ·  "+items.Count}.Concat(items.Select((item,index)=>(index+1)+"  ·  "+item.Name)).ToArray():new[]{items[0].Name};
-            part.Visibility=items.Count>1?Visibility.Visible:Visibility.Collapsed;
+            part.IsVisible=items.Count>1;
             part.SelectedIndex=0;
             changing=false;
-            Get<StackPanel>("Form").Visibility=Visibility.Visible;
+            Get<StackPanel>("Form").IsVisible=true;
             Options();
             Status(items[0].Note??"");
         }catch(Exception error){
-            Get<TextBlock>("Title").Text=cancelled?"Проверка отменена":"Не удалось определить файл";
+            Get<TextBlock>("MediaTitle").Text=cancelled?"Проверка отменена":"Не удалось определить файл";
             Get<TextBlock>("Summary").Text=cancelled?"Нажмите «Повторить», чтобы проверить ссылку.":error.Message;
             Status("");
         }finally{End();}
     }
-    Item Current(){return items.Count==1?items[0]:Combo("Part").SelectedIndex>0?items[Combo("Part").SelectedIndex-1]:null;}
+    Item CurrentItem(){return items.Count==1?items[0]:Combo("Part").SelectedIndex>0?items[Combo("Part").SelectedIndex-1]:null;}
     void Options(){
         if(items.Count==0)return;
         changing=true;
-        var item=Current();
+        var item=CurrentItem();
         var choices=new List<Choice>();
         if(item==null)choices.Add(new Choice("Все файлы","batch",""));
         else{
@@ -178,15 +188,15 @@ partial class App {
             if(item.Auto.Length>0)choices.Add(new Choice("Автосубтитры · SRT","auto","srt"));
             if(item.Subs.Length>0)choices.Add(new Choice("Субтитры · SRT","subs","srt"));
         }
-        var title=Get<TextBlock>("Title");
-        title.Text=item==null?"Публикация":item.Name;title.ToolTip=title.Text;
+        var title=Get<TextBlock>("MediaTitle");
+        title.Text=item==null?"Публикация":item.Name;ToolTip.SetTip(title,title.Text);
         Get<TextBlock>("Summary").Text=item==null?"Найдено: "+items.Count+"  ·  можно выбрать отдельный файл":item.Kind+(item.Kind=="Видео"?(item.HasSound?" со звуком":" без звука"):"")+(item.Heights.Length>0?"  ·  до "+item.Heights.Max()+"p":"")+(item.Subs.Length+item.Auto.Length>0?"  ·  есть субтитры":"");
         Combo("Format").ItemsSource=choices;Combo("Format").SelectedIndex=0;
         changing=false;Quality();
     }
     void RememberQuality(){
         var choice=Combo("Format").SelectedItem as Choice;
-        if(choice!=null && choice.Type=="audio" && Combo("Quality").SelectedIndex>=0 && Combo("Quality").Visibility==Visibility.Visible){
+        if(choice!=null && choice.Type=="audio" && Combo("Quality").SelectedIndex>=0 && Combo("Quality").IsVisible){
             bitrate=Combo("Quality").SelectedIndex;Save();
         }
     }
@@ -194,7 +204,7 @@ partial class App {
         var choice=Combo("Format").SelectedItem as Choice;
         if(choice==null)return;
         changing=true;
-        var item=Current();
+        var item=CurrentItem();
         var list=Combo("Quality");
         string[] labels={};
         int selected=0;
@@ -203,12 +213,12 @@ partial class App {
         if(choice.Type=="subs")labels=item.Subs;
         if(choice.Type=="auto")labels=item.Auto;
         list.ItemsSource=labels;list.SelectedIndex=labels.Length==0?-1:selected;
-        list.Visibility=labels.Length>0?Visibility.Visible:Visibility.Collapsed;
-        Combo("Format").Visibility=Combo("Format").Items.Count>1?Visibility.Visible:Visibility.Collapsed;
+        list.IsVisible=labels.Length>0;
+        Combo("Format").IsVisible=Combo("Format").Items.Count>1;
         changing=false;
     }
     string Yt(string url,string selection="1"){
-        return (new Uri(url).IsLoopback?"--proxy \"\" ":"")+"--ignore-config --no-playlist --playlist-items "+selection+" --no-cache-dir --no-mtime --windows-filenames --encoding utf-8 --no-colors --socket-timeout 15 --retries 2 --extractor-retries 1 --js-runtimes deno:"+Quote(Path.Combine(bin,"deno.exe"))+" --ffmpeg-location "+Quote(bin)+" ";
+        return (new Uri(url).IsLoopback?"--proxy \"\" ":"")+"--ignore-config --no-playlist --playlist-items "+selection+" --no-cache-dir --no-mtime --windows-filenames --encoding utf-8 --no-colors --socket-timeout 15 --retries 2 --extractor-retries 1 --js-runtimes deno:"+Quote(Path.Combine(bin,"deno"+extension))+" --ffmpeg-location "+Quote(bin)+" ";
     }
     string Output(string program,string args,out string failure){
         var buffer=new StringBuilder();
@@ -249,7 +259,7 @@ partial class App {
         string error;
         string data=Output("yt-dlp",Yt(url)+"--skip-download --dump-single-json --no-warnings -- "+Quote(url),out error);
         if(string.IsNullOrWhiteSpace(data)||data.Trim()=="null")throw new Exception(insta?"Instagram не отдал публикацию. Возможно, требуется вход или доступ ограничен.":Explain(error??""));
-        var obj=Dict(Json().DeserializeObject(data));
+        var obj=Dict(ParseData(data));
         var entries=ArrayOf(Value(obj,"entries"));
         if(entries.Length>0)obj=Dict(entries[0]);
         var item=MediaItem(obj,url);
@@ -261,7 +271,7 @@ partial class App {
         string url=uri.AbsoluteUri;
         string data=Output("yt-dlp",Yt(url,"1:30")+"--ignore-no-formats-error --skip-download --dump-single-json --no-warnings -- "+Quote(url),out reason);
         if(string.IsNullOrWhiteSpace(data)||data.Trim()=="null")return result;
-        var post=Dict(Json().DeserializeObject(data));
+        var post=Dict(ParseData(data));
         var entries=ArrayOf(Value(post,"entries"));
         bool carousel=entries.Length>0;
         if(!carousel)entries=new object[]{post};
@@ -309,7 +319,7 @@ partial class App {
         string error;
         string output=Output("ffprobe","-v error -protocol_whitelist http,https,tcp,tls,crypto,httpproxy -rw_timeout 8000000 -show_entries stream=codec_type,height -of json "+Quote(item.Url),out error);
         if(error!=null)return;
-        var streams=ArrayOf(Value(Dict(Json().DeserializeObject(output)),"streams")).Select(Dict).ToArray();
+        var streams=ArrayOf(Value(Dict(ParseData(output)),"streams")).Select(Dict).ToArray();
         item.HasSound=streams.Any(row=>Str(row,"codec_type")=="audio");
         if(!streams.Any(row=>Str(row,"codec_type")=="video")&&item.HasSound)item.Kind="Аудио";
         item.Heights=streams.Select(row=>Convert.ToInt32(Value(row,"height"))).Where(height=>height>0).Distinct().ToArray();
@@ -319,7 +329,7 @@ partial class App {
         string output=Output("gallery-dl","--config-ignore --no-input -R 1 --http-timeout 12 --range 1-30 -j -- "+Quote(uri.AbsoluteUri),out error);
         var result=new List<Item>();
         if(!output.TrimStart().StartsWith("["))return result;
-        var records=ArrayOf(Json().DeserializeObject(output));
+        var records=ArrayOf(ParseData(output));
         int expected=0;
         foreach(var record in records.Select(ArrayOf)){
             if(record.Length<3||Convert.ToString(record[0])!="3")continue;
@@ -348,7 +358,7 @@ partial class App {
             string json=script.Groups[1].Value;
             if(!json.Contains(code)||!json.Contains("display_url"))continue;
             object tree;
-            try{tree=Json().DeserializeObject(json);}catch{continue;}
+            try{tree=ParseData(json);}catch{continue;}
             foreach(var post in Find(tree,"shortcode_media").Concat(Find(tree,"xdt_shortcode_media"))){
                 if(Str(post,"shortcode")!=code)continue;
                 var edges=ArrayOf(Value(Dict(Value(post,"edge_sidecar_to_children")),"edges"));
@@ -397,7 +407,7 @@ partial class App {
         using(var response=Request(uri.AbsoluteUri,false))html=response.Content.ReadAsStringAsync().Result;
         var match=Regex.Match(html,@"(?:var\s+)?ytInitialData\s*=\s*(\{.*?\});\s*</script>",RegexOptions.Singleline);
         if(match.Success){
-            object tree=Json().DeserializeObject(match.Groups[1].Value);
+            object tree=ParseData(match.Groups[1].Value);
             foreach(var post in Find(tree,"backstagePostRenderer").Concat(Find(tree,"postRenderer")).Where(obj=>Str(obj,"postId")==id)){
                 foreach(var picture in Find(post,"backstageImageRenderer")){
                     var candidates=ArrayOf(Value(Dict(Value(picture,"image")),"thumbnails")).Select(Dict).OrderByDescending(row=>Convert.ToInt32(Value(row,"width")));
@@ -418,7 +428,7 @@ partial class App {
     }
     void Report(string message,double percent=-1){
         int request=generation;
-        window.Dispatcher.BeginInvoke(new Action(()=>{
+        Dispatcher.UIThread.Post(new Action(()=>{
             if(!busy||cancelled||request!=generation)return;
             Status(message);Bar.IsIndeterminate=percent<0;if(percent>=0)Bar.Value=percent;
         }));
@@ -484,7 +494,7 @@ partial class App {
         var data=new StringBuilder();
         string error=Run("ffprobe","-v error -protocol_whitelist file,pipe -show_entries stream=codec_type,codec_name,pix_fmt,width,height -of json "+Quote(source),directory,line=>data.AppendLine(line),task);
         if(error!=null)return false;
-        var streams=ArrayOf(Value(Dict(Json().DeserializeObject(data.ToString())),"streams")).Select(Dict);
+        var streams=ArrayOf(Value(Dict(ParseData(data.ToString())),"streams")).Select(Dict);
         var video=streams.FirstOrDefault(row=>Str(row,"codec_type")=="video");
         var audio=streams.FirstOrDefault(row=>Str(row,"codec_type")=="audio");
         copyAudio=audio==null||Str(audio,"codec_name")=="aac";
@@ -520,9 +530,9 @@ partial class App {
                 if(error!=null&&copyAudio)error=convert("-c:v copy -c:a aac -b:a 192k");
             }
             if(error!=null&&!task.CpuOnly){
-                foreach(string device in new[]{"Intel Quick Sync","NVIDIA NVENC"}.OrderByDescending(name=>name==preferredEncoder)){
+                foreach(string device in (OperatingSystem.IsMacOS()?new[]{"Apple VideoToolbox"}:new[]{"Intel Quick Sync","NVIDIA NVENC"}).OrderByDescending(name=>name==preferredEncoder)){
                     task.Report("H.264 · "+device);
-                    string codec=device=="Intel Quick Sync"?"h264_qsv -preset veryfast -global_quality 19":"h264_nvenc -preset p4 -rc vbr -cq 19 -b:v 0";
+                    string codec=device=="Apple VideoToolbox"?"h264_videotoolbox -q:v 65":device=="Intel Quick Sync"?"h264_qsv -preset veryfast -global_quality 19":"h264_nvenc -preset p4 -rc vbr -cq 19 -b:v 0";
                     error=convert("-vf pad=ceil(iw/2)*2:ceil(ih/2)*2,format=nv12 -c:v "+codec+" -c:a aac -b:a 192k");
                     if(error==null){preferredEncoder=device;break;}
                 }
