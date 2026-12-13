@@ -13,14 +13,14 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
-[assembly:System.Reflection.AssemblyVersion("3.0.0.0")]
+[assembly:System.Reflection.AssemblyVersion("3.1.0.0")]
 partial class App {
     sealed class Transfer {
         public Item Source;
         public Choice Format;
         public string Quality,Folder,Target;
         public int Rate,Reserved;
-        public bool Fast,AddId,Running,Done,Network;
+        public bool CpuOnly,Fast,AddId,Running,Done,Network;
         public readonly Stopwatch Clock=new Stopwatch();
         public readonly CancellationTokenSource Cancel=new CancellationTokenSource();
         public IntPtr Handle;
@@ -101,7 +101,7 @@ partial class App {
         int count=selected.Count;
         foreach(var item in selected){
             var format=choice.Type=="batch"?(item.Direct?new Choice("","original",item.Ext):new Choice("","video","mp4")):choice;
-            var transfer=new Transfer{Source=item,Format=format,Quality=Combo("Quality").SelectedItem as string??"",Folder=folder,Rate=bitrate,Fast=Combo("Encoder").SelectedIndex==0,AddId=Flag("AddID")};
+            var transfer=new Transfer{Source=item,Format=format,Quality=Combo("Quality").SelectedItem as string??"",Folder=folder,Rate=bitrate,CpuOnly=Combo("Encoder").SelectedIndex==2,Fast=Combo("Encoder").SelectedIndex==0,AddId=Flag("AddID")};
             transfers.Add(transfer);
             AddRow(transfer);
         }
@@ -244,17 +244,17 @@ partial class App {
             string file=Path.Combine(root,"repository.txt");
             string repo=File.Exists(file)?File.ReadAllText(file).Trim():"";
             if(!Regex.IsMatch(repo,@"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$")){
-                label.Text="Канал обновлений пока не подключён. Версия 3.0.0.";return;
+                label.Text="Канал обновлений пока не подключён. Версия 3.1.0.";return;
             }
             label.Text="Проверяю GitHub · "+repo;
             using(var request=new HttpRequestMessage(HttpMethod.Get,"https://api.github.com/repos/"+repo+"/releases/latest")){
-                request.Headers.UserAgent.ParseAdd("LimeDrop/3.0.0");
+                request.Headers.UserAgent.ParseAdd("LimeDrop/3.1.0");
                 using(var response=await client.SendAsync(request)){
                     response.EnsureSuccessStatusCode();
                     var data=Dict(Json().DeserializeObject(await response.Content.ReadAsStringAsync()));
                     Version version;
                     if(!Version.TryParse(Str(data,"tag_name").TrimStart('v','V'),out version))throw new Exception();
-                    if(version<=new Version("3.0.0")){label.Text="Установлена актуальная версия · "+repo;return;}
+                    if(version<=new Version("3.1.0")){label.Text="Установлена актуальная версия · "+repo;return;}
                     label.Text="Доступна версия "+version;
                     if(MessageBox.Show(window,"Открыть выпуск "+version+" в браузере?\nGitHub: "+repo,"LimeDrop",MessageBoxButton.YesNo)==MessageBoxResult.Yes)
                         Process.Start("https://github.com/"+repo+"/releases/latest");

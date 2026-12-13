@@ -111,7 +111,7 @@ partial class App {
         Combo("Theme").ItemsSource=new[]{"Тёмная","Светлая","Полночь"};
         Combo("ColorChoice").ItemsSource=new[]{"Лайм","Лёд","Сирень","Персик","Роза"};
         Combo("Speed").ItemsSource=new[]{"Без ограничений","1 МБ/с","3 МБ/с","5 МБ/с","10 МБ/с","20 МБ/с"};
-        Combo("Encoder").ItemsSource=new[]{"Быстро · без пересжатия, если возможно","Для монтажа · H.264 + AAC (MP4 / MOV)"};
+        Combo("Encoder").ItemsSource=new[]{"Быстро · без пересжатия, если возможно","Для монтажа · H.264 + AAC (MP4 / MOV)","Для монтажа · только CPU"};
         Load(false);
         foreach(string key in new[]{"ColorChoice","Theme","Speed","Encoder"})
             Combo(key).SelectionChanged+=delegate{if(!changing){Theme();ConfigureQueue();Save();}};
@@ -162,7 +162,7 @@ partial class App {
         };
         videoFormat=read(0,videos.Length);audioFormat=read(1,audios.Length);resolution=read(2,sizes.Length);bitrate=read(3,rates.Length);
         Combo("Theme").SelectedIndex=read(4,3);Combo("ColorChoice").SelectedIndex=read(5,5);
-        Combo("Speed").SelectedIndex=read(6,limits.Length);Combo("Encoder").SelectedIndex=read(7,2);
+        Combo("Speed").SelectedIndex=read(6,limits.Length);Combo("Encoder").SelectedIndex=read(7,3);
         Get<CheckBox>("ShowFolder").IsChecked=read(8,2)==1;
         Get<CheckBox>("AddID").IsChecked=read(9,2)==1;
         window.Topmost=read(10,2)==1;Get<CheckBox>("OnTop").IsChecked=window.Topmost;

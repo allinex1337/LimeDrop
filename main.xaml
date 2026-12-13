@@ -64,7 +64,7 @@
 <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource muted}" Margin="0,6,0,0" FontSize="12" Text="Меньший лимит не прервёт начатые файлы. Конвертация — по одному файлу."/>
 <TextBlock Foreground="{DynamicResource muted}" Margin="0,14,0,6" Text="Общий лимит скорости"/><ComboBox x:Name="Speed"/>
 <TextBlock Foreground="{DynamicResource muted}" Margin="0,14,0,6" Text="Совместимость видео"/><ComboBox x:Name="Encoder"/>
-<TextBlock TextWrapping="Wrap" Foreground="{DynamicResource muted}" Text="Для монтажа выберите MP4 и H.264. Перекодирование дольше и требует больше места." Margin="0,8"/>
+<TextBlock TextWrapping="Wrap" Foreground="{DynamicResource muted}" Text="MP4 и MOV для монтажа · H.264 + AAC. Автоускорение Intel или NVIDIA, при необходимости CPU." Margin="0,8"/>
 <CheckBox x:Name="ShowFolder" Content="Открывать папку после загрузки"/>
 <CheckBox x:Name="AddID" Content="Добавлять ID к названию файла"/>
 <CheckBox x:Name="OnTop" Content="Поверх других окон"/>
@@ -73,5 +73,12 @@
 </StackPanel>
 <StackPanel x:Name="HelpPage" Visibility="Collapsed"><TextBlock FontSize="23" FontWeight="SemiBold" Text="Как скачать"/>
 <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,18,0,20" Text="Вставьте ссылку. Дождитесь проверки и нажмите «Скачать». По умолчанию сохраняется видео, звук или оригинал фото. В карусели можно выбрать отдельный файл.&#10;&#10;Форматы конвертации зависят от найденного материала. Ограничения сайта и права доступа могут скрывать часть публикации.&#10;&#10;История хранится на этом компьютере. Её очистка не удаляет файлы."/>
-<Button x:Name="Updates" Margin="0,0,0,8">Проверить обновления · v3.0.0</Button><TextBlock x:Name="UpdateInfo" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource muted}"/><Button x:Name="Manual" >Подробная инструкция</Button></StackPanel>
+<Button x:Name="Updates" Margin="0,0,0,8">Проверить обновления · v3.1.0</Button><TextBlock x:Name="UpdateInfo" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource muted}"/><Button x:Name="Manual" >Подробная инструкция</Button>
+<TextBlock FontSize="17" FontWeight="SemiBold" Text="Что и откуда скачать"/>
+<TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,8,0,18" Text="YouTube и Shorts — видео, звук, обложки, обычные и автоматические субтитры SRT при наличии. Из постов сообщества можно сохранить доступные изображения.&#10;&#10;Instagram — фото и видео из открытых постов, Reels и каруселей. Можно выбрать один файл или все найденные.&#10;&#10;VK Видео, RUTUBE, TikTok, Vimeo, Dailymotion, Одноклассники, Facebook, X, Reddit, Bilibili и Twitch — отдельные видео и записи, если сайт отдаёт их без входа.&#10;&#10;SoundCloud, Bandcamp и Mixcloud — открытые треки или миксы.&#10;&#10;Прямые ссылки — изображения JPG, JPEG, PNG, WebP, BMP, GIF, AVIF, TIF, TIFF, HEIC и файлы PDF, ZIP, RAR, 7Z, TXT, CSV, JSON, SRT, VTT, ASS, DOCX, XLSX, PPTX, EPUB.&#10;&#10;Это примеры источников. Вставьте ссылку на отдельную публикацию и дождитесь списка доступных вариантов. Сайт может скрывать часть файлов или требовать вход. Загрузка целых каналов и плейлистов не предусмотрена."/>
+<TextBlock FontSize="17" FontWeight="SemiBold" Text="Форматы"/>
+<TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,8,0,18" Text="Видео — MP4, MOV, MKV, WebM, AVI, M4V, FLV, TS.&#10;&#10;Звук — MP3, M4A, AAC, WAV, FLAC, OGG, Opus, AIFF, WMA.&#10;&#10;Фото — оригинал или один кадр в JPG, PNG, WebP. Для анимированных изображений выбирайте оригинал."/>
+<TextBlock FontSize="17" FontWeight="SemiBold" Text="Как ускорить обработку"/>
+<TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,8,0,18" Text="«Оригинал» пропускает конвертацию. Режим «Быстро» по возможности меняет контейнер без пересжатия. Для Premiere Pro выберите «Для монтажа» и MP4 или MOV.&#10;&#10;С версии 3.1 совместимое видео H.264 сохраняется без пересжатия. Если нужно, меняется только звук на AAC. При полном кодировании H.264 программа пробует Intel Quick Sync и NVIDIA NVENC, затем процессор. В очереди видно, какой способ используется.&#10;&#10;Если на коротких роликах процессор быстрее, выберите «Для монтажа · только CPU». Для видео используется до 8 потоков кодировщика CPU. Новые настройки действуют на следующие задания."/>
+</StackPanel>
 </Grid></ScrollViewer></DockPanel></Border></Window>
