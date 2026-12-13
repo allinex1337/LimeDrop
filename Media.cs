@@ -1,0 +1,508 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Map=System.Collections.Generic.Dictionary<string,object>;
+
+partial class App {
+    class Item {
+        public string Name,Url,Ext,Kind,Cover,Id,Note;
+        public int PostIndex;
+        public string Alternate;
+        public bool Direct,HasSound;
+        public string[] Auto=new string[0];
+        public int[] Heights=new int[0];
+        public string[] Subs=new string[0];
+        public override string ToString(){return Name;}
+    }
+    class Choice {
+        public string Label,Type,Ext;
+        public Choice(string label,string type,string ext){Label=label;Type=type;Ext=ext;}
+        public override string ToString(){return Label;}
+    }
+    class Entry {
+        public string PathName{get;set;}
+        public string Date{get;set;}
+        public string Kind{get;set;}
+        public string Elapsed{get;set;}
+    }
+    readonly List<Entry> history=new List<Entry>();
+    readonly string historyFile=Path.Combine(root,"history.json");
+    readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(500)};
+    static readonly HttpClient client=new HttpClient(new HttpClientHandler{AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate}){Timeout=TimeSpan.FromSeconds(30)};
+    static readonly string[] photos={"jpg","jpeg","png","webp","bmp","gif","avif","tif","tiff","heic"};
+    static readonly string[] docs={"pdf","zip","rar","7z","txt","csv","json","srt","vtt","ass","docx","xlsx","pptx","epub"};
+    List<Item> items=new List<Item>();
+    bool probing,pending,closeRequested,historyWarning;
+    CancellationTokenSource cancellation;
+    int generation;
+    static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=32000000,RecursionLimit=200};}
+    static Map Dict(object obj){return obj as Map??new Map();}
+    static object Value(Map data,string key){object result;return data.TryGetValue(key,out result)?result:null;}
+    static string Str(Map data,string key){return Convert.ToString(Value(data,key))??"";}
+    static object[] ArrayOf(object obj){return obj as object[]??new object[0];}
+    static bool Web(string url){
+        Uri parsed;
+        return Uri.TryCreate(url,UriKind.Absolute,out parsed) && (parsed.Scheme=="http"||parsed.Scheme=="https") && parsed.UserInfo=="" && !url.Contains("\"");
+    }
+    static string SafeName(string name){
+        foreach(char symbol in Path.GetInvalidFileNameChars())name=name.Replace(symbol,'_');
+        name=name.Trim().TrimEnd('.');
+        if(name.Length>85)name=name.Substring(0,85).TrimEnd();
+        if(name==""||Regex.IsMatch(name,@"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)",RegexOptions.IgnoreCase))name="LimeDrop_"+name;
+        return name;
+    }
+    void LoadHistory(){
+        if(File.Exists(historyFile)){
+            try{history.AddRange(Json().Deserialize<List<Entry>>(File.ReadAllText(historyFile)).Where(row=>row!=null&&!string.IsNullOrEmpty(row.PathName)));}
+            catch{historyWarning=true;Status("Не удалось прочитать историю.");}
+        }
+        RenderHistory();
+    }
+    void ClearHistory(){
+        history.Clear();RenderHistory();PersistHistory();
+    }
+    int historyLimit=100;
+    void RenderHistory(){
+        var files=Get<StackPanel>("Files");
+        files.Children.Clear();
+        Get<TextBlock>("Empty").Visibility=history.Count==0?Visibility.Visible:Visibility.Collapsed;
+        Btn("Clear").IsEnabled=history.Count>0||historyWarning;
+        foreach(var row in history.Take(historyLimit)){
+            var group=new StackPanel{Width=336};
+            group.Children.Add(new TextBlock{Text=Path.GetFileName(row.PathName),TextTrimming=TextTrimming.CharacterEllipsis});
+            var info=new TextBlock{Text=row.Date+"    ·    "+row.Kind+(string.IsNullOrEmpty(row.Elapsed)?"":"    ·    "+row.Elapsed),FontSize=12};
+            info.SetResourceReference(TextBlock.ForegroundProperty,"muted");
+            group.Children.Add(info);
+            var entry=new Button{Content=group,Height=54,ToolTip=row.PathName,Margin=new Thickness(0,0,0,6)};
+            string path=row.PathName;
+            entry.Click+=delegate{Reveal(path);};
+            files.Children.Add(entry);
+        }
+        if(history.Count>historyLimit){
+            var more=new Button{Content="Показать ещё"};
+            more.Click+=delegate{historyLimit+=100;RenderHistory();};
+            files.Children.Add(more);
+        }
+    }
+    void Changed(){
+        string pasted=Link.Text.Trim();
+        var markdown=Regex.Match(pasted,@"^\[[^\]]+\]\((https?://\S+)\)$",RegexOptions.IgnoreCase);
+        if(markdown.Success){Link.Text=markdown.Groups[1].Value;return;}
+        timer.Stop();generation++;
+        if(busy && probing){pending=true;Stop();}
+        items.Clear();
+        string value=Link.Text.Trim();
+        Get<TextBlock>("Hint").Visibility=value==""?Visibility.Visible:Visibility.Hidden;
+        Get<StackPanel>("Form").Visibility=Visibility.Collapsed;
+        Get<TextBlock>("Title").Text=value==""?"Что скачать?":"Проверка ссылки";
+        Get<TextBlock>("Summary").Text=value==""?"Вставьте ссылку — определю тип и доступные форматы.":"Проверяю доступные файлы…";
+        Btn("Start").IsEnabled=false;Btn("Start").Content="Скачать";
+        Status(value==""?"YouTube   ·   Instagram   ·   прямые ссылки":"");
+        if(value!=""&&!Web(value)){Get<TextBlock>("Summary").Text="Нужна полная ссылка http:// или https://";return;}
+        if(value!=""&&!busy)timer.Start();
+    }
+    void Begin(bool probe){
+        probing=probe;busy=true;cancelled=false;
+        job=CreateJobObject(IntPtr.Zero,null);
+        cancellation=new CancellationTokenSource();
+        Link.IsEnabled=Btn("Paste").IsEnabled=probe;
+        Get<StackPanel>("Form").IsEnabled=false;
+        Btn("Start").IsEnabled=true;Btn("Start").Content="Отменить";
+        Bar.Visibility=Visibility.Visible;Bar.IsIndeterminate=true;
+        if(job==IntPtr.Zero)throw new Exception("Не удалось начать обработку.");
+    }
+    void Stop(){
+        cancelled=true;
+        if(cancellation!=null)cancellation.Cancel();
+        if(job!=IntPtr.Zero)TerminateJobObject(job,1);
+    }
+    void End(){
+        if(job!=IntPtr.Zero){CloseHandle(job);job=IntPtr.Zero;}
+        if(cancellation!=null){cancellation.Dispose();cancellation=null;}
+        busy=probing=false;
+        Link.IsEnabled=Btn("Paste").IsEnabled=Btn("Settings").IsEnabled=Btn("Browse").IsEnabled=Get<StackPanel>("Form").IsEnabled=true;
+        Btn("Start").Content=items.Count>0?"Скачать":"Повторить";
+        Btn("Start").IsEnabled=Web(Link.Text.Trim());
+        Bar.Visibility=Visibility.Collapsed;
+        if(closeRequested){FinishClose();return;}
+        if(pending){pending=false;Changed();}
+    }
+    async Task Analyze(){
+        string url=Link.Text.Trim();
+        int request=generation;
+        try{
+            Begin(true);
+            var result=await Task.Run(()=>Inspect(new Uri(url)));
+            if(request!=generation||cancelled)throw new OperationCanceledException();
+            if(result.Count==0)throw new Exception("Публичных файлов не найдено.");
+            items=result;
+            changing=true;
+            var part=Combo("Part");
+            part.ItemsSource=items.Count>1?new[]{"Все файлы  ·  "+items.Count}.Concat(items.Select((item,index)=>(index+1)+"  ·  "+item.Name)).ToArray():new[]{items[0].Name};
+            part.Visibility=items.Count>1?Visibility.Visible:Visibility.Collapsed;
+            part.SelectedIndex=0;
+            changing=false;
+            Get<StackPanel>("Form").Visibility=Visibility.Visible;
+            Options();
+            Status(items[0].Note??"");
+        }catch(Exception error){
+            Get<TextBlock>("Title").Text=cancelled?"Проверка отменена":"Не удалось определить файл";
+            Get<TextBlock>("Summary").Text=cancelled?"Нажмите «Повторить», чтобы проверить ссылку.":error.Message;
+            Status("");
+        }finally{End();}
+    }
+    Item Current(){return items.Count==1?items[0]:Combo("Part").SelectedIndex>0?items[Combo("Part").SelectedIndex-1]:null;}
+    void Options(){
+        if(items.Count==0)return;
+        changing=true;
+        var item=Current();
+        var choices=new List<Choice>();
+        if(item==null)choices.Add(new Choice("Все файлы","batch",""));
+        else{
+            if(item.Kind=="Фото"||item.Kind=="Файл"||item.Direct)choices.Add(new Choice("Оригинал · "+item.Ext.ToUpperInvariant(),"original",item.Ext));
+            if(item.Kind=="Фото")foreach(string ext in new[]{"jpg","png","webp"})if(ext!=item.Ext)choices.Add(new Choice("Фото · "+ext.ToUpperInvariant(),"photo",ext));
+            if(item.Kind=="Видео")foreach(string ext in videos)choices.Add(new Choice("Видео · "+ext,"video",ext.ToLowerInvariant()));
+            if(item.HasSound || item.Kind=="Аудио")foreach(string ext in audios)choices.Add(new Choice("Звук · "+ext,"audio",ext.ToLowerInvariant()));
+            if(Web(item.Cover??""))choices.Add(new Choice("Обложка · JPG","cover","jpg"));
+            if(item.Auto.Length>0)choices.Add(new Choice("Автосубтитры · SRT","auto","srt"));
+            if(item.Subs.Length>0)choices.Add(new Choice("Субтитры · SRT","subs","srt"));
+        }
+        var title=Get<TextBlock>("Title");
+        title.Text=item==null?"Публикация":item.Name;title.ToolTip=title.Text;
+        Get<TextBlock>("Summary").Text=item==null?"Найдено: "+items.Count+"  ·  можно выбрать отдельный файл":item.Kind+(item.Kind=="Видео"?(item.HasSound?" со звуком":" без звука"):"")+(item.Heights.Length>0?"  ·  до "+item.Heights.Max()+"p":"")+(item.Subs.Length+item.Auto.Length>0?"  ·  есть субтитры":"");
+        Combo("Format").ItemsSource=choices;Combo("Format").SelectedIndex=0;
+        changing=false;Quality();
+    }
+    void RememberQuality(){
+        var choice=Combo("Format").SelectedItem as Choice;
+        if(choice!=null && choice.Type=="audio" && Combo("Quality").SelectedIndex>=0 && Combo("Quality").Visibility==Visibility.Visible){
+            bitrate=Combo("Quality").SelectedIndex;Save();
+        }
+    }
+    void Quality(){
+        var choice=Combo("Format").SelectedItem as Choice;
+        if(choice==null)return;
+        changing=true;
+        var item=Current();
+        var list=Combo("Quality");
+        string[] labels={};
+        int selected=0;
+        if(choice.Type=="video"&&item.Heights.Length>1&&!item.Direct)labels=new[]{"Лучшее"}.Concat(item.Heights.Select(number=>number+"p")).ToArray();
+        if(choice.Type=="audio"&&!new[]{"wav","flac","aiff"}.Contains(choice.Ext)){labels=rates;selected=bitrate;}
+        if(choice.Type=="subs")labels=item.Subs;
+        if(choice.Type=="auto")labels=item.Auto;
+        list.ItemsSource=labels;list.SelectedIndex=labels.Length==0?-1:selected;
+        list.Visibility=labels.Length>0?Visibility.Visible:Visibility.Collapsed;
+        Combo("Format").Visibility=Combo("Format").Items.Count>1?Visibility.Visible:Visibility.Collapsed;
+        changing=false;
+    }
+    string Yt(string url,string selection="1"){
+        return (new Uri(url).IsLoopback?"--proxy \"\" ":"")+"--ignore-config --no-playlist --playlist-items "+selection+" --no-cache-dir --no-mtime --windows-filenames --encoding utf-8 --no-colors --socket-timeout 15 --retries 2 --extractor-retries 1 --js-runtimes deno:"+Quote(Path.Combine(bin,"deno.exe"))+" --ffmpeg-location "+Quote(bin)+" ";
+    }
+    string Output(string program,string args,out string failure){
+        var buffer=new StringBuilder();
+        failure=Run(program,args,root,line=>{if(buffer.Length<32000000)buffer.AppendLine(line);});
+        return buffer.ToString();
+    }
+    static string Extension(Uri uri){return Path.GetExtension(uri.AbsolutePath).TrimStart('.').ToLowerInvariant();}
+    static Item Direct(Uri uri,string name,string ext){
+        return new Item{Url=uri.AbsoluteUri,Name=SafeName(name),Kind=photos.Contains(ext)?"Фото":docs.Contains(ext)?"Файл":"Видео",Direct=true,Ext=ext};
+    }
+    List<Item> Inspect(Uri uri){
+        string url=uri.AbsoluteUri,ext=Extension(uri);
+        if(photos.Contains(ext)||docs.Contains(ext)){
+            var file=Direct(uri,Uri.UnescapeDataString(Path.GetFileNameWithoutExtension(uri.AbsolutePath)),ext);
+            using(var response=Request(url,true)){
+                CheckResponse(response,file);
+            }
+            return new List<Item>{file};
+        }
+        bool insta=uri.Host=="instagram.com"||uri.Host.EndsWith(".instagram.com");
+        var post=Regex.Match(uri.AbsolutePath,@"^/(?:[^/]+/)?(p|reels?|tv)/([A-Za-z0-9_-]+)/?$");
+        if(insta && post.Success){
+            uri=new Uri("https://www.instagram.com/"+post.Groups[1].Value+"/"+post.Groups[2].Value+"/");
+            string reason;
+            var found=Instagram(uri,post.Groups[2].Value,out reason);
+            if(found.Count>0)return found;
+            Report("Проверяю другие варианты публикации…");
+            var gallery=Gallery(uri);
+            if(gallery.Count>0)return gallery;
+            try{
+                var visible=PublicPost(uri);
+                if(visible.Count>0)return visible;
+            }catch(Exception){cancellation.Token.ThrowIfCancellationRequested();}
+            if(!string.IsNullOrEmpty(reason))throw new Exception(Explain(reason));
+            throw new Exception("Instagram не вернул файлы. Проверьте доступность поста без входа.");
+        }
+        if((uri.Host=="youtube.com"||uri.Host.EndsWith(".youtube.com")) && (uri.AbsolutePath.StartsWith("/post/")||uri.Query.Contains("lb=")))return Community(uri);
+        string error;
+        string data=Output("yt-dlp",Yt(url)+"--skip-download --dump-single-json --no-warnings -- "+Quote(url),out error);
+        if(string.IsNullOrWhiteSpace(data)||data.Trim()=="null")throw new Exception(insta?"Instagram не отдал публикацию. Возможно, требуется вход или доступ ограничен.":Explain(error??""));
+        var obj=Dict(Json().DeserializeObject(data));
+        var entries=ArrayOf(Value(obj,"entries"));
+        if(entries.Length>0)obj=Dict(entries[0]);
+        var item=MediaItem(obj,url);
+        if(insta||entries.Length>0)item.Note="Доступен только первый найденный ролик. Другие вложения могли быть скрыты.";
+        return new List<Item>{item};
+    }
+    List<Item> Instagram(Uri uri,string code,out string reason){
+        var result=new List<Item>();
+        string url=uri.AbsoluteUri;
+        string data=Output("yt-dlp",Yt(url,"1:30")+"--ignore-no-formats-error --skip-download --dump-single-json --no-warnings -- "+Quote(url),out reason);
+        if(string.IsNullOrWhiteSpace(data)||data.Trim()=="null")return result;
+        var post=Dict(Json().DeserializeObject(data));
+        var entries=ArrayOf(Value(post,"entries"));
+        bool carousel=entries.Length>0;
+        if(!carousel)entries=new object[]{post};
+        for(int index=0;index<entries.Length;index++){
+            var row=Dict(entries[index]);
+            if(Value(row,"_has_drm") as bool?==true)continue;
+            var name="Instagram_"+code+"_"+(index+1).ToString("00");
+            Item item;
+            if(ArrayOf(Value(row,"formats")).Length>0){
+                item=MediaItem(row,url);
+                item.PostIndex=carousel?index+1:1;
+            }else{
+                var images=ArrayOf(Value(row,"thumbnails")).Select(Dict).Select(photo=>Str(photo,"url")).Where(Web).ToArray();
+                string photoUrl=Str(row,"thumbnail");
+                if(!Web(photoUrl))photoUrl=images.LastOrDefault();
+                if(string.IsNullOrEmpty(photoUrl))continue;
+                var address=new Uri(photoUrl);
+                string ext=Extension(address);
+                item=Direct(address,name,photos.Contains(ext)?ext:"jpg");
+                item.Alternate=images.FirstOrDefault(image=>image!=photoUrl);
+            }
+            item.Name=name;
+            result.Add(item);
+        }
+        if(result.Count>0&&result.Count<entries.Length)result[0].Note="Доступна только часть вложений.";
+        return result;
+    }
+    Item MediaItem(Map obj,string url){
+        string ext=Extension(new Uri(url));
+        if(Str(obj,"is_live")=="True")throw new Exception("Для прямого эфира дождитесь готовой записи.");
+        var formats=ArrayOf(Value(obj,"formats")).Select(Dict).Where(row=>Str(row,"has_drm")!="True" && Str(row,"ext")!="mhtml" && Str(row,"vcodec")!="images").ToList();
+        if(formats.Count==0)throw new Exception("Доступных форматов не найдено.");
+        var video=formats.Where(row=>Str(row,"vcodec")!="none" && !audios.Contains(Str(row,"ext"),StringComparer.OrdinalIgnoreCase)).ToList();
+        var item=new Item{Name=SafeName(Str(obj,"title")),Id=SafeName(Str(obj,"id")),Url=url,Ext=Str(obj,"ext"),Kind=video.Count>0?"Видео":"Аудио",HasSound=formats.Any(row=>Str(row,"acodec")!="none"),Cover=Str(obj,"thumbnail")};
+        item.Heights=video.Select(row=>Convert.ToInt32(Value(row,"height"))).Where(height=>height>0).Distinct().OrderByDescending(height=>height).ToArray();
+        item.Subs=Dict(Value(obj,"subtitles")).Where(pair=>Regex.IsMatch(pair.Key,@"^[a-zA-Z0-9_-]+$")&&ArrayOf(pair.Value).Any(track=>new[]{"srt","vtt","ass","ttml"}.Contains(Str(Dict(track),"ext")))).Select(pair=>pair.Key).OrderBy(lang=>lang=="ru"?0:lang=="en"?1:2).ToArray();
+        item.Auto=Dict(Value(obj,"automatic_captions")).Where(pair=>Regex.IsMatch(pair.Key,@"^[a-zA-Z0-9_-]+$")&&ArrayOf(pair.Value).Any(track=>Str(Dict(track),"ext")=="vtt")).Select(pair=>pair.Key).OrderBy(lang=>lang=="ru"?0:lang.EndsWith("-orig")?1:lang=="en"?2:3).ToArray();
+        if(video.Count>0 && video.All(row=>Str(row,"acodec")==""&&Str(row,"vcodec")==""))Probe(item);
+        if(Str(obj,"extractor")=="generic"&&formats.Count==1&&
+            (videos.Contains(ext,StringComparer.OrdinalIgnoreCase)||audios.Contains(ext,StringComparer.OrdinalIgnoreCase))&&
+            Str(formats[0],"url")==url){item.Direct=true;item.Ext=ext;}
+        return item;
+    }
+    void Probe(Item item){
+        string error;
+        string output=Output("ffprobe","-v error -protocol_whitelist http,https,tcp,tls,crypto,httpproxy -rw_timeout 8000000 -show_entries stream=codec_type,height -of json "+Quote(item.Url),out error);
+        if(error!=null)return;
+        var streams=ArrayOf(Value(Dict(Json().DeserializeObject(output)),"streams")).Select(Dict).ToArray();
+        item.HasSound=streams.Any(row=>Str(row,"codec_type")=="audio");
+        if(!streams.Any(row=>Str(row,"codec_type")=="video")&&item.HasSound)item.Kind="Аудио";
+        item.Heights=streams.Select(row=>Convert.ToInt32(Value(row,"height"))).Where(height=>height>0).Distinct().ToArray();
+    }
+    List<Item> Gallery(Uri uri){
+        string error;
+        string output=Output("gallery-dl","--config-ignore --no-input -R 1 --http-timeout 12 --range 1-30 -j -- "+Quote(uri.AbsoluteUri),out error);
+        var result=new List<Item>();
+        if(!output.TrimStart().StartsWith("["))return result;
+        var records=ArrayOf(Json().DeserializeObject(output));
+        int expected=0;
+        foreach(var record in records.Select(ArrayOf)){
+            if(record.Length<3||Convert.ToString(record[0])!="3")continue;
+            string address=Convert.ToString(record[1]);
+            if(!Web(address))continue;
+            var meta=Dict(record[2]);
+            int count;if(int.TryParse(Str(meta,"count"),out count))expected=Math.Max(count,expected);
+            var mediaUri=new Uri(address);
+            string ext=Str(meta,"extension").ToLowerInvariant();
+            if(ext=="")ext=Extension(mediaUri);
+            if(!photos.Contains(ext)&&!new[]{"mp4","webm","mov","m4v"}.Contains(ext))continue;
+            string name="Instagram_"+uri.Segments.Last().Trim('/')+"_"+(result.Count+1).ToString("00");
+            var item=Direct(mediaUri,name,ext);
+            if(item.Kind=="Видео")Probe(item);
+            result.Add(item);
+        }
+        if(result.Count>0&&(expected>result.Count||error!=null))result[0].Note="Сайт вернул только часть публикации.";
+        return result;
+    }
+    List<Item> PublicPost(Uri uri){
+        string html;
+        using(var response=Request(uri.AbsoluteUri,false))html=response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+        var result=new List<Item>();
+        string code=uri.Segments.Last().Trim('/');
+        foreach(Match script in Regex.Matches(html,@"<script[^>]+application/json[^>]*>(.*?)</script>",RegexOptions.Singleline)){
+            string json=script.Groups[1].Value;
+            if(!json.Contains(code)||!json.Contains("display_url"))continue;
+            object tree;
+            try{tree=Json().DeserializeObject(json);}catch{continue;}
+            foreach(var post in Find(tree,"shortcode_media").Concat(Find(tree,"xdt_shortcode_media"))){
+                if(Str(post,"shortcode")!=code)continue;
+                var edges=ArrayOf(Value(Dict(Value(post,"edge_sidecar_to_children")),"edges"));
+                var nodes=edges.Length==0?new[]{post}:edges.Select(edge=>Dict(Value(Dict(edge),"node"))).ToArray();
+                foreach(var node in nodes){
+                    bool video=Str(node,"is_video")=="True";
+                    string url=Str(node,video?"video_url":"display_url");
+                    if(!Web(url))continue;
+                    var item=Direct(new Uri(url),"Instagram_"+code+"_"+(result.Count+1).ToString("00"),video?"mp4":"jpg");
+                    if(video){item.Cover=Str(node,"display_url");Probe(item);}
+                    result.Add(item);
+                }
+                if(result.Count>0){
+                    if(result.Count<nodes.Length)result[0].Note="Доступна только часть вложений.";
+                    return result;
+                }
+            }
+        }
+        return result;
+    }
+    HttpResponseMessage Request(string url,bool headers,Transfer task=null){
+        if(!Web(url))throw new Exception("Некорректный адрес вложения.");
+        using(var request=new HttpRequestMessage(HttpMethod.Get,url)){
+            request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36");
+            var response=client.SendAsync(request,headers?HttpCompletionOption.ResponseHeadersRead:HttpCompletionOption.ResponseContentRead,task==null?cancellation.Token:task.Cancel.Token).GetAwaiter().GetResult();
+            if(!response.IsSuccessStatusCode){response.Dispose();throw new Exception("Сайт не отдал файл. Проверьте доступность ссылки.");}
+            return response;
+        }
+    }
+    static void CheckResponse(HttpResponseMessage response,Item item){
+        string type=response.Content.Headers.ContentType==null?"":response.Content.Headers.ContentType.MediaType.ToLowerInvariant();
+        if(type=="text/html" || (item.Kind=="Фото"&&type!=""&&!type.StartsWith("image/")&&type!="application/octet-stream"))throw new Exception("Вместо файла сайт вернул страницу или запрос входа.");
+    }
+    static IEnumerable<Map> Find(object node,string key){
+        if(node is Map){
+            foreach(var pair in Dict(node)){
+                if(pair.Key==key)yield return Dict(pair.Value);
+                else foreach(var child in Find(pair.Value,key))yield return child;
+            }
+        }else foreach(var value in ArrayOf(node))foreach(var child in Find(value,key))yield return child;
+    }
+    List<Item> Community(Uri uri){
+        var result=new List<Item>();
+        string id=uri.AbsolutePath.StartsWith("/post/")?uri.Segments.Last().Trim('/'):Regex.Match(uri.Query,@"[?&]lb=([\w-]+)").Groups[1].Value;
+        string html;
+        using(var response=Request(uri.AbsoluteUri,false))html=response.Content.ReadAsStringAsync().Result;
+        var match=Regex.Match(html,@"(?:var\s+)?ytInitialData\s*=\s*(\{.*?\});\s*</script>",RegexOptions.Singleline);
+        if(match.Success){
+            object tree=Json().DeserializeObject(match.Groups[1].Value);
+            foreach(var post in Find(tree,"backstagePostRenderer").Concat(Find(tree,"postRenderer")).Where(obj=>Str(obj,"postId")==id)){
+                foreach(var picture in Find(post,"backstageImageRenderer")){
+                    var candidates=ArrayOf(Value(Dict(Value(picture,"image")),"thumbnails")).Select(Dict).OrderByDescending(row=>Convert.ToInt32(Value(row,"width")));
+                    var best=candidates.FirstOrDefault();
+                    if(best==null||!Web(Str(best,"url")))continue;
+                    var image=new Uri(Str(best,"url"));
+                    if(result.Any(old=>old.Url==image.AbsoluteUri))continue;
+                    using(var response=Request(image.AbsoluteUri,true)){
+                        var mime=response.Content.Headers.ContentType;
+                        string ext=mime==null?"jpg":mime.MediaType.Split('/').Last().ToLowerInvariant();
+                        if(photos.Contains(ext))result.Add(Direct(image,"YouTube_"+id+"_"+(result.Count+1),ext));
+                    }
+                }
+            }
+        }
+        if(result.Count==0)throw new Exception("YouTube не отдал фото этой записи. Попробуйте прямую ссылку на изображение.");
+        return result;
+    }
+    void Report(string message,double percent=-1){
+        int request=generation;
+        window.Dispatcher.BeginInvoke(new Action(()=>{
+            if(!busy||cancelled||request!=generation)return;
+            Status(message);Bar.IsIndeterminate=percent<0;if(percent>=0)Bar.Value=percent;
+        }));
+    }
+    void Fetch(Item item,string target,Transfer task){
+        try{FetchFrom(item,item.Url,target,task);}
+        catch(Exception){
+            if(task.Cancel.IsCancellationRequested||string.IsNullOrEmpty(item.Alternate))throw;
+            FetchFrom(item,item.Alternate,target,task);
+        }
+    }
+    void FetchFrom(Item item,string url,string target,Transfer task){
+        using(var response=Request(url,true,task)){
+            CheckResponse(response,item);
+            using(var cancel=task.Cancel.Token.Register(()=>response.Dispose()))
+            using(var stream=response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+            using(var output=File.Create(target)){
+                if(stream.CanTimeout)stream.ReadTimeout=30000;
+                byte[] buffer=new byte[65536];
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                long count=0,last=0;
+                long total=response.Content.Headers.ContentLength??0;
+                int read;
+                while((read=stream.Read(buffer,0,buffer.Length))>0){
+                    task.Cancel.Token.ThrowIfCancellationRequested();
+                    output.Write(buffer,0,read);count+=read;
+                    Throttle(task,read);
+                    if(watch.ElapsedMilliseconds-last>250){
+                        last=watch.ElapsedMilliseconds;
+                        task.Report("Загрузка · "+(count/1048576.0).ToString("0.0")+" МБ",total>0?count*100.0/total:-1);
+                    }
+                }
+                if(count==0||(total>0&&count!=total))throw new Exception("Файл получен не полностью.");
+            }
+        }
+    }
+    string Download(Item item,Choice choice,string quality,string directory,Transfer task){
+        string ext=choice.Ext;
+        if(item.Direct||choice.Type=="cover"){
+            var attachment=choice.Type=="cover"?Direct(new Uri(item.Cover),"cover","jpg"):item;
+            string target=Path.Combine(directory,"file."+attachment.Ext);
+            Fetch(attachment,target,task);
+            return target;
+        }
+        string cap=quality.EndsWith("p")?"[height<="+quality.TrimEnd('p')+"]":"";
+        string selector=choice.Type=="audio"?"ba/b":"bv*"+cap+"+ba/b"+cap+"/bv"+cap;
+        bool subs=choice.Type=="subs"||choice.Type=="auto";
+        string mode=subs?"--skip-download "+(choice.Type=="auto"?"--write-auto-subs":"--write-subs")+" --sub-langs "+Quote(quality)+" --sub-format srt/vtt/ass/ttml --convert-subs srt":"--no-simulate -f "+Quote(selector);
+        string args=Yt(item.Url,Math.Max(1,item.PostIndex).ToString())+mode+" --newline --progress --progress-delta 0.4 --fragment-retries 3 --abort-on-unavailable-fragments --progress-template "+Quote("download:P:%(progress._percent_str)s | %(progress._speed_str)s")+" -o "+Quote("source.%(ext)s")+(task.Reserved==0?"":" --limit-rate "+task.Reserved)+" -- "+Quote(item.Url);
+        string failure=Run("yt-dlp",args,directory,line=>{
+            var match=Regex.Match(line,@"^P:\s*([\d.]+)%");
+            double percent;
+            if(match.Success&&double.TryParse(match.Groups[1].Value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out percent))task.Report("Загрузка · "+line.Substring(2).Trim(),percent);
+        },task);
+        if(failure!=null)throw new Exception(Explain(failure));
+        string result=Directory.GetFiles(directory,subs?"*.srt":"source.*").FirstOrDefault(path=>!path.EndsWith(".part"));
+        if(result==null)throw new Exception("Сайт не вернул выбранный файл.");
+        return result;
+    }
+    string Prepare(Item item,Choice choice,string quality,string directory,Transfer task,bool fast,int rate){
+        string source;
+        try{source=Download(item,choice,quality,directory,task);}
+        finally{ReleaseNetwork(task);}
+        task.Cancel.Token.ThrowIfCancellationRequested();
+        string ext=choice.Ext;
+        if(choice.Type=="original"||choice.Type=="subs"||choice.Type=="auto")return source;
+        bool picture=choice.Type=="photo"||choice.Type=="cover";
+        bool copy=choice.Type=="video"&&fast&&ext!="avi"&&ext!="flv";
+        if(copy&&Path.GetExtension(source).ToLowerInvariant()=="."+ext)return source;
+        task.Report("Подготовка "+ext.ToUpperInvariant()+"…");
+        string result=Path.Combine(directory,"result."+ext);
+        string command="-nostdin -v error -protocol_whitelist file,pipe -i "+Quote(source)+(choice.Type=="audio"?" -map 0:a:0 ":picture?" -frames:v 1 -q:v 2 ":" -map 0:v:0 -map 0:a:0? ")+"-map_metadata -1 ";
+        string bitrateValue=rates[rate].Split(' ')[0]+"k";
+        Func<bool,string> convert=remux=>Run("ffmpeg",command+(picture?"":Codec(ext,bitrateValue,remux))+" -threads 2 -y "+Quote(result),directory,line=>{},task);
+        task.Report("Ожидание конвертации");
+        converters.Wait(task.Cancel.Token);
+        try{
+        string error=copy?convert(true):"convert";
+        if(error!=null){
+            task.Report("Конвертация в "+ext.ToUpperInvariant()+"…");
+            error=convert(false);
+        }
+        if(error!=null||!File.Exists(result))throw new Exception("Не удалось преобразовать файл. Проверьте место на диске или выберите другой формат.");
+        return result;
+        }finally{converters.Release();}
+    }
+}

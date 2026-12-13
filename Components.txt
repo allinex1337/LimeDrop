@@ -1,0 +1,8 @@
+Third-party tools bundled unchanged, for Windows x64:
+yt-dlp 2026.12.06 https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06
+Source and bundled dependency notices: https://github.com/yt-dlp/yt-dlp/tree/2026.12.06
+gallery-dl 1.32.22 https://codeberg.org/mikf/gallery-dl/releases/tag/v1.32.22
+Deno 2.9.9 https://github.com/denoland/deno/tree/v2.9.9
+FFmpeg + FFprobe 9.1 essentials by Gyan https://github.com/GyanD/codexffmpeg/releases/tag/9.1
+See bin/FFmpeg-README.txt for build configuration and corresponding source revision.
+License texts are in bin. Third-party licenses apply independently of LimeDrop.
