@@ -36,6 +36,7 @@ partial class App : Application {
     static readonly string[] dark = {"#090A09","#151615","#222322","#F5F6F4","#A6A9A3"};
     static readonly string[] light = {"#F4F5F5","#FFFFFF","#E9EBEC","#171920","#535965"};
     static readonly string[] midnight = {"#0C111C","#141D2C","#222D40","#F2F6FF","#A9B6CD"};
+    static readonly string[] forest = {"#0A1713","#12271F","#204034","#EEFBF2","#A3C6B4"};
     Window window;
     bool changing, busy, ready;
     volatile bool cancelled;
@@ -112,7 +113,7 @@ partial class App : Application {
         };
         Btn("Open").Click+=delegate{Reveal(null);};
         Btn("Manual").Click+=delegate{try{Process.Start(new ProcessStartInfo("https://github.com/allinex1337/LimeDrop#readme"){UseShellExecute=true});}catch{Status("Не удалось открыть браузер.");}};
-        Combo("ThemeChoice").ItemsSource=new[]{"Тёмная","Светлая","Полночь"};
+        Combo("ThemeChoice").ItemsSource=new[]{"Тёмная","Светлая","Полночь","Лес"};
         Combo("ColorChoice").ItemsSource=new[]{"Лайм","Лёд","Сирень","Персик","Роза"};
         Combo("Speed").ItemsSource=new[]{"Без ограничений","1 МБ/с","3 МБ/с","5 МБ/с","10 МБ/с","20 МБ/с"};
         Combo("Encoder").ItemsSource=new[]{"Быстро · без пересжатия, если возможно","Для монтажа · H.264 + AAC (MP4 / MOV)","Для монтажа · только CPU"};
@@ -149,7 +150,7 @@ partial class App : Application {
     void Theme(){
         int index=Combo("ThemeChoice").SelectedIndex;
         RequestedThemeVariant=index==1?ThemeVariant.Light:ThemeVariant.Dark;
-        string[] palette=index==1?light:index==2?midnight:dark;
+        string[] palette=index==1?light:index==2?midnight:index==3?forest:dark;
         string[] keys={"bg","panel","field","ink","muted"};
         for(int number=0;number<keys.Length;number++)window.Resources[keys[number]]=new SolidColorBrush(Parse(palette[number]));
         int selected=Combo("ColorChoice").SelectedIndex;
@@ -168,7 +169,7 @@ partial class App : Application {
             return index<values.Length && int.TryParse(values[index],out value) && value>=0 && value<maximum?value:0;
         };
         videoFormat=read(0,videos.Length);audioFormat=read(1,audios.Length);resolution=read(2,sizes.Length);bitrate=read(3,rates.Length);
-        Combo("ThemeChoice").SelectedIndex=read(4,3);Combo("ColorChoice").SelectedIndex=read(5,5);
+        Combo("ThemeChoice").SelectedIndex=read(4,4);Combo("ColorChoice").SelectedIndex=read(5,5);
         Combo("Speed").SelectedIndex=read(6,limits.Length);Combo("Encoder").SelectedIndex=read(7,3);
         Get<CheckBox>("ShowFolder").IsChecked=read(8,2)==1;
         Get<CheckBox>("AddID").IsChecked=read(9,2)==1;

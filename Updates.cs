@@ -219,8 +219,14 @@ partial class App {
     }
     async Task Smoke(){
         CheckPackages();
-        Navigate("Settings");Navigate("History");Navigate("Help");Navigate("Home");
-        Notice("Доступно обновление 4.0.1");
+        Navigate("Settings");
+        int previous=Combo("ThemeChoice").SelectedIndex;
+        Combo("ThemeChoice").SelectedIndex=3;
+        Load(false);
+        if(Combo("ThemeChoice").SelectedIndex!=3||((SolidColorBrush)window.Resources["bg"]).Color!=Parse(forest[0]))throw new Exception("Forest theme did not persist");
+        Combo("ThemeChoice").SelectedIndex=previous;
+        Navigate("History");Navigate("Help");Navigate("Home");
+        Notice("Доступно обновление 4.0.2");
         await Task.Delay(500);
         Btn("Dismiss").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         if(Get<Border>("Notice").IsVisible)throw new Exception("Notification still visible");
