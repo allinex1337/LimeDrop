@@ -19,10 +19,30 @@ using System.Threading.Tasks;
 using Avalonia.Input.Platform;
 namespace LimeDrop;
 partial class App : Application {
-    static readonly string root = Path.Combine(OperatingSystem.IsMacOS()?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Library","Application Support"):Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LimeDrop");
-    static readonly string bin = Path.Combine(AppContext.BaseDirectory,"bin");
+    static string PortableRoot(){
+        var here=new DirectoryInfo(AppContext.BaseDirectory);
+        if(OperatingSystem.IsMacOS()&&here.Name=="MacOS"&&here.Parent?.Name=="Contents")
+            here=here.Parent.Parent;
+        var parent=here.Parent;
+        if(parent?.Parent?.Name==System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier&&parent.Parent.Parent?.Name=="versions"&&Valid(parent.Name))
+            here=parent.Parent.Parent.Parent;
+        else if(OperatingSystem.IsMacOS()&&here.Name.EndsWith(".app"))return Path.Combine(here.Parent.FullName,"LimeDrop Files");
+        return here.FullName;
+    }
+    static readonly string home=PortableRoot();
+    static readonly string root=Path.Combine(home,"Data");
+    static readonly string bin=Path.Combine(AppContext.BaseDirectory,"bin");
+    static string ResolveFolder(string value){
+        if(string.IsNullOrWhiteSpace(value))return defaultFolder;
+        try{
+            string path=Path.GetFullPath(value,home);
+            string relative=Path.GetRelativePath(home,path);
+            if(relative==".."||relative.StartsWith(".."+Path.DirectorySeparatorChar)||Path.IsPathRooted(relative))return defaultFolder;
+            return path;
+        }catch{return defaultFolder;}
+    }
     static readonly string extension = OperatingSystem.IsWindows()?".exe":"";
-    static readonly string defaultFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads","LimeDrop");
+    static readonly string defaultFolder=Path.Combine(home,"Downloads");
     static readonly string version=typeof(App).Assembly.GetName().Version.ToString(3);
     static readonly string config = Path.Combine(root,"settings.txt");
     static readonly string[] videos = {"MP4","MKV","WebM","MOV","AVI","M4V","FLV","TS"};
@@ -49,12 +69,54 @@ partial class App : Application {
     TextBox Link {get{return Get<TextBox>("Link");}}
     ProgressBar Bar {get{return Get<ProgressBar>("Progress");}}
     void Status(string text){Get<TextBlock>("Status").Text=text;}
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr handle,int command);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr handle);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsIconic(IntPtr handle);
+    [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)] static extern int MessageBoxW(IntPtr parent,string text,string title,uint flags);
+    static void Alert(string text){
+        if(OperatingSystem.IsWindows()&&!testing)MessageBoxW(IntPtr.Zero,text,"LimeDrop",0x40);
+        else Console.Error.WriteLine(text);
+    }
+    static int ActivateExisting(){
+        if(!OperatingSystem.IsWindows())return 0;
+        using var current=Process.GetCurrentProcess();
+        for(int attempt=0;attempt<15;attempt++){
+            foreach(var other in Process.GetProcesses()){
+                using(other){
+                    try{
+                        if(other.Id==current.Id||other.SessionId!=current.SessionId||!other.ProcessName.StartsWith("LimeDrop",StringComparison.OrdinalIgnoreCase)||other.MainWindowTitle!="LimeDrop")continue;
+                        if(other.MainModule?.FileName!=Environment.ProcessPath)continue;
+                        var handle=other.MainWindowHandle;
+                        if(handle==IntPtr.Zero)continue;
+                        if(IsIconic(handle))ShowWindowAsync(handle,9);
+                        if(!SetForegroundWindow(handle))Alert("LimeDrop уже открыт. Переключитесь на него на панели задач.");
+                        return 0;
+                    }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+                }
+            }
+            System.Threading.Thread.Sleep(180);
+        }
+        Alert("LimeDrop уже запущен. Дождитесь открытия окна или закройте предыдущую копию.");
+        return 0;
+    }
     [STAThread] static int Main(string[] args){
-        Directory.CreateDirectory(root);
+        try{return Launch(args);}
+        catch(Exception error){
+            string log=Path.Combine(root,"startup.log");
+            try{File.WriteAllText(log,error.ToString());}catch{log="";}
+            Alert("Не удалось запустить LimeDrop. "+error.GetBaseException().Message+Environment.NewLine+log);
+            return 1;
+        }
+    }
+    static int Launch(string[] args){
         if(args.Contains("--verify"))return Verify();
+        Directory.CreateDirectory(root);
+        Directory.SetCurrentDirectory(home);
+        Directory.CreateDirectory(defaultFolder);
         if(Forward())return 0;
         using var guard=new System.Threading.Mutex(true,"LimeDrop4-"+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(root)))[..16],out bool owner);
-        if(!owner)return 0;
+        if(!owner)return ActivateExisting();
+        if(Verify(false)!=0){Alert("Не найдены компоненты LimeDrop. Распакуйте весь ZIP вместе с папкой bin или скачайте отдельный EXE для Windows из Releases.");return 2;}
         int result=AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
         guard.ReleaseMutex();
         if(restart!=null){
@@ -69,11 +131,11 @@ partial class App : Application {
             window=new Shell();
             lifetime.MainWindow=window;
             Init();
-            window.Opened+=async delegate{
+            window.Opened+=delegate{Dispatcher.UIThread.Post(async ()=>{
                 if(lifetime.Args.Contains("--smoke")){await Smoke();return;}
                 MarkReady();
                 await Updates(false);
-            };
+            });};
         }
         base.OnFrameworkInitializationCompleted();
     }
@@ -109,7 +171,10 @@ partial class App : Application {
         LoadHistory();
         Btn("Browse").Click+=async delegate{
             var result=await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions{Title="Папка загрузок"});
-            if(result.FirstOrDefault()?.TryGetLocalPath() is string path){SetFolder(path);Save();}
+            if(result.FirstOrDefault()?.TryGetLocalPath() is string path){
+                if(ResolveFolder(path)!=path){Status("Выберите подпапку внутри "+home);return;}
+                SetFolder(path);Save();
+            }
         };
         Btn("Open").Click+=delegate{Reveal(null);};
         Btn("Manual").Click+=delegate{try{Process.Start(new ProcessStartInfo("https://github.com/allinex1337/LimeDrop#readme"){UseShellExecute=true});}catch{Status("Не удалось открыть браузер.");}};
@@ -174,7 +239,7 @@ partial class App : Application {
         Get<CheckBox>("ShowFolder").IsChecked=read(8,2)==1;
         Get<CheckBox>("AddID").IsChecked=read(9,2)==1;
         window.Topmost=read(10,2)==1;Get<CheckBox>("OnTop").IsChecked=window.Topmost;
-        SetFolder(values.Length>12 && Path.IsPathFullyQualified(values[12])?values[12]:defaultFolder);
+        SetFolder(values.Length>12?ResolveFolder(values[12]):defaultFolder);
         Combo("Parallel").SelectedIndex=values.Length>13?read(13,6):2;
         changing=false;Theme();ready=true;
     }
@@ -182,7 +247,7 @@ partial class App : Application {
         if(!ready)return;
         try{
             int[] values={videoFormat,audioFormat,resolution,bitrate,Combo("ThemeChoice").SelectedIndex,Combo("ColorChoice").SelectedIndex,Combo("Speed").SelectedIndex,Combo("Encoder").SelectedIndex,Flag("ShowFolder")?1:0,Flag("AddID")?1:0,Flag("OnTop")?1:0,0};
-            string savedFolder=folder==defaultFolder?"":folder;
+            string savedFolder=folder==defaultFolder?"":Path.GetRelativePath(home,folder);
             File.WriteAllText(config,string.Join("\r\n",values)+"\r\n"+savedFolder+"\r\n"+Combo("Parallel").SelectedIndex,Encoding.UTF8);
         }catch{Status("Не удалось сохранить настройки. Проверьте права на папку.");}
     }
@@ -204,7 +269,15 @@ partial class App : Application {
             RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8
         };
         info.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
-        info.EnvironmentVariables["DENO_DIR"]=Path.Combine(root,"cache");
+        var cache=Path.Combine(root,"Cache");
+        var temp=Path.Combine(root,"Temp");
+        Directory.CreateDirectory(temp);
+        Directory.CreateDirectory(cache);
+        foreach(var key in new[]{"TEMP","TMP","TMPDIR"})info.EnvironmentVariables[key]=temp;
+        info.EnvironmentVariables["DENO_DIR"]=Path.Combine(cache,"deno");
+        info.EnvironmentVariables["XDG_CACHE_HOME"]=cache;
+        info.EnvironmentVariables["XDG_CONFIG_HOME"]=root;
+        info.EnvironmentVariables["PYTHONDONTWRITEBYTECODE"]="1";
         info.EnvironmentVariables["PATH"]=bin+Path.PathSeparator+Environment.GetEnvironmentVariable("PATH");
         using(var process=new Process{StartInfo=info}){
             process.OutputDataReceived+=(sender,evt)=>{if(evt.Data!=null)receive(evt.Data);};
@@ -239,11 +312,15 @@ partial class App : Application {
     static string Explain(string error){
         string message=error.ToLowerInvariant();
         if(message.Contains("private")||message.Contains("login")||message.Contains("sign in")||message.Contains("403")||message.Contains("429"))return "Сайт ограничил доступ или требует вход. Попробуйте другую открытую ссылку.";
+        if(message.Contains("unavailable"))return "Видео недоступно. Проверьте ссылку в браузере без входа в аккаунт.";
+        if(message.Contains("no video formats"))return "Сайт не вернул доступных форматов видео.";
+        if(message.Contains("permission denied")||message.Contains("access is denied"))return "Нет доступа к файлам. Распакуйте всю папку в место, доступное для записи.";
+        if(message.Contains("certificate"))return "Ошибка проверки сертификата сайта. Проверьте дату и время компьютера.";
         if(message.Contains("unsupported url"))return "Эта ссылка не поддерживается. Скопируйте адрес самого ролика.";
         if(message.Contains("requested format"))return "Такое качество недоступно. Выберите «Лучшее» или другой режим.";
         if(message.Contains("space left"))return "Недостаточно места на диске.";
         if(message.Contains("timed out")||message.Contains("resolve")||message.Contains("connection"))return "Не удалось подключиться. Проверьте интернет и доступность сайта.";
-        return "Не удалось загрузить. Проверьте ссылку и доступность видео. Инструкция — в разделе «?»";
+        return "Не удалось загрузить. Проверьте ссылку и доступность видео. Откройте раздел «Справка».";
     }
 }
 public partial class Shell : Window {

@@ -95,7 +95,8 @@ partial class App {
             info.Foreground=(IBrush)window.Resources["muted"];
             group.Children.Add(info);
             var entry=new Button{Content=group,Height=54,Margin=new Thickness(0,0,0,6)};
-            string path=row.PathName;
+            string path;
+            try{path=Path.GetFullPath(row.PathName,home);}catch{continue;}
             entry.Click+=delegate{Reveal(path);};
             files.Children.Add(entry);
         }
@@ -106,7 +107,8 @@ partial class App {
         }
     }
     void Changed(){
-        string pasted=(Link.Text??"").Trim();
+        string pasted=(Link.Text??"").Trim().Trim('\u200B','\uFEFF');
+        if(pasted!=(Link.Text??"").Trim()){Link.Text=pasted;return;}
         var markdown=Regex.Match(pasted,@"^\[[^\]]+\]\((https?://\S+)\)$",RegexOptions.IgnoreCase);
         if(markdown.Success){Link.Text=markdown.Groups[1].Value;return;}
         timer.Stop();generation++;
@@ -148,8 +150,17 @@ partial class App {
         if(closeRequested){FinishClose();return;}
         if(pending){pending=false;Changed();}
     }
+    static string CanonicalLink(string text){
+        if(!Web(text))return text;
+        var uri=new Uri(text);
+        if(uri.Host is "youtu.be" or "www.youtu.be"){
+            string id=uri.AbsolutePath.Trim('/');
+            if(Regex.IsMatch(id,@"^[a-zA-Z0-9_-]{11}$"))return "https://www.youtube.com/watch?v="+id;
+        }
+        return text;
+    }
     async Task Analyze(){
-        string url=(Link.Text??"").Trim();
+        string url=CanonicalLink((Link.Text??"").Trim());
         int request=generation;
         try{
             Begin(true);
@@ -167,6 +178,9 @@ partial class App {
             Options();
             Status(items[0].Note??"");
         }catch(Exception error){
+            changing=false;
+            items.Clear();
+            Get<StackPanel>("Form").IsVisible=false;
             Get<TextBlock>("MediaTitle").Text=cancelled?"Проверка отменена":"Не удалось определить файл";
             Get<TextBlock>("Summary").Text=cancelled?"Нажмите «Повторить», чтобы проверить ссылку.":error.Message;
             Status("");
@@ -258,6 +272,10 @@ partial class App {
         if((uri.Host=="youtube.com"||uri.Host.EndsWith(".youtube.com")) && (uri.AbsolutePath.StartsWith("/post/")||uri.Query.Contains("lb=")))return Community(uri);
         string error;
         string data=Output("yt-dlp",Yt(url)+"--skip-download --dump-single-json --no-warnings -- "+Quote(url),out error);
+        if(string.IsNullOrWhiteSpace(data)&&uri.Host=="www.youtube.com"&&uri.AbsolutePath=="/watch"&&Regex.IsMatch(error??"","requested format|no video formats",RegexOptions.IgnoreCase)){
+            Report("Проверяю доступные форматы YouTube…");
+            data=Output("yt-dlp",Yt(url)+"--skip-download --ignore-no-formats-error --dump-single-json --no-warnings -- "+Quote(url),out error);
+        }
         if(string.IsNullOrWhiteSpace(data)||data.Trim()=="null")throw new Exception(insta?"Instagram не отдал публикацию. Возможно, требуется вход или доступ ограничен.":Explain(error??""));
         var obj=Dict(ParseData(data));
         var entries=ArrayOf(Value(obj,"entries"));

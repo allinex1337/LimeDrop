@@ -199,7 +199,7 @@ partial class App {
         try{
             transfer.Target=await Task.Run(()=>ProcessFile(transfer));
             Complete(transfer,"Готово");
-            history.Insert(0,new Entry{PathName=transfer.Target,Date=DateTime.Now.ToString("dd.MM.yyyy   HH:mm"),Kind=transfer.Format.Ext.ToUpperInvariant(),Elapsed=Duration(transfer.Clock.Elapsed)});
+            history.Insert(0,new Entry{PathName=Path.GetRelativePath(home,transfer.Target),Date=DateTime.Now.ToString("dd.MM.yyyy   HH:mm"),Kind=transfer.Format.Ext.ToUpperInvariant(),Elapsed=Duration(transfer.Clock.Elapsed)});
             PersistHistory();
             if(Get<StackPanel>("HistoryPage").IsVisible)RenderHistory();
             if(!closeRequested&&Flag("ShowFolder")&&!transfers.Any(entry=>!entry.Done))Reveal(transfer.Target);

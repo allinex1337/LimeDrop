@@ -13,7 +13,7 @@ namespace LimeDrop;
 partial class App {
     const string repo="allinex1337/LimeDrop";
     static string rid=>RuntimeInformation.RuntimeIdentifier;
-    static string store=>Path.Combine(root,"versions",rid);
+    static string store=>Path.Combine(home,"versions",rid);
     static string pointer=>Path.Combine(store,"active.txt");
     static string relative=>OperatingSystem.IsMacOS()?"LimeDrop.app/Contents/MacOS/LimeDrop":"LimeDrop/LimeDrop"+extension;
     static string[] tools={"yt-dlp","gallery-dl","ffprobe","ffmpeg","deno"};
@@ -184,13 +184,13 @@ partial class App {
             download.Dispose();
         }
     }
-    static int Verify(){
+    static int Verify(bool print=true){
         if(tools.Any(tool=>!File.Exists(Path.Combine(bin,tool+extension))))return 1;
-        Console.WriteLine(version);
+        if(print)Console.WriteLine(version);
         return 0;
     }
     static void CheckPackages(){
-        string temp=Path.Combine(Path.GetTempPath(),"lime-test-"+Guid.NewGuid().ToString("N"));
+        string temp=Path.Combine(root,"lime-test-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         try{
             string zip=Path.Combine(temp,"test.zip");
@@ -219,6 +219,18 @@ partial class App {
     }
     async Task Smoke(){
         CheckPackages();
+        if(CanonicalLink("https://youtu.be/abcdefghijk?si=test")!="https://www.youtube.com/watch?v=abcdefghijk")throw new Exception("Short URL");
+        if(int.TryParse(Environment.GetEnvironmentVariable("LIMEDROP_TEST_PORT"),out int port)){
+            Link.Text="http://127.0.0.1:"+port+"/test.mp4";
+            await Task.Delay(1300);
+            while(busy)await Task.Delay(100);
+            if(items.Count!=1)throw new Exception(Get<TextBlock>("Summary").Text);
+            EnqueueSelection();
+            while(transfers.Any(entry=>!entry.Done))await Task.Delay(100);
+            await historySave;
+            var saved=transfers.Single().Target;
+            if(!File.Exists(saved)||Path.GetDirectoryName(saved)!=defaultFolder||!File.Exists(historyFile))throw new Exception("Portable download failed");
+        }
         Navigate("Settings");
         int previous=Combo("ThemeChoice").SelectedIndex;
         Combo("ThemeChoice").SelectedIndex=3;

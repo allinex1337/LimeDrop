@@ -1,3 +1,6 @@
+import functools
+import http.server
+import threading
 import hashlib
 import json
 import os
@@ -66,7 +69,7 @@ shutil.copytree("licenses",resources/"licenses")
 if mac:
     info = dict(CFBundleIdentifier="com.allinex1337.limedrop",CFBundleExecutable="LimeDrop",CFBundlePackageType="APPL",CFBundleName="LimeDrop",CFBundleVersion=version,CFBundleShortVersionString=version,NSHighResolutionCapable=True)
     (bundle/"Contents/Info.plist").write_bytes(plistlib.dumps(info))
-    for file in list(tools.iterdir())+[exe]:
+    for file in list(tools.iterdir())+list(output.glob("*.dylib"))+[exe]:
         run("codesign","--force","--sign","-",str(file))
     run("codesign","--force","--sign","-",str(bundle))
     run("codesign","--verify","--deep",str(bundle))
@@ -77,8 +80,27 @@ run(str(tools/("ffprobe"+suffix)),"-v","error","-show_entries","stream=codec_nam
 result = subprocess.check_output([str(exe),"--verify"],timeout=60).decode().strip()
 assert result==version,result
 prefix = ["xvfb-run","-a"] if system=="linux" else []
-subprocess.run(prefix+[str(exe),"--smoke"],timeout=90,check=True)
+
 with zipfile.ZipFile(f"LimeDrop-{version}-{rid}.zip","w",zipfile.ZIP_DEFLATED,compresslevel=5) as archive:
     for file in bundle.rglob("*"):
         if file.is_file():
             archive.write(file,file.relative_to("package").as_posix())
+testdir = Path("Проверка ZIP")
+serverdir = Path("fixture")
+serverdir.mkdir()
+shutil.copyfile("test.mp4",serverdir/"test.mp4")
+with zipfile.ZipFile(f"LimeDrop-{version}-{rid}.zip") as archive:
+    for entry in archive.infolist():
+        path = Path(archive.extract(entry,testdir))
+        if not windows:
+            path.chmod((entry.external_attr >> 16) & 0o777)
+handler = functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(serverdir))
+with http.server.ThreadingHTTPServer(("127.0.0.1",0),handler) as server:
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    env = dict(os.environ,LIMEDROP_TEST_PORT=str(server.server_port))
+    app = (testdir / exe.relative_to("package")).resolve()
+    subprocess.run(prefix+[str(app),"--smoke"],timeout=120,check=True,env=env)
+    server.shutdown()
+    base = testdir / ("LimeDrop Files" if mac else "LimeDrop")
+    assert (base/"Data/history.json").is_file()
+    assert any((base/"Downloads").glob("*.mp4"))
