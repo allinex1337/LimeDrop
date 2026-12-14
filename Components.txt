@@ -1,4 +1,4 @@
-LimeDrop 4 • native desktop builds for Windows, Linux and macOS
+PepeLoad 4 • native desktop builds for Windows, Linux and macOS
 Runtime: https://github.com/dotnet/runtime (MIT) and https://github.com/AvaloniaUI/Avalonia (MIT).
 Tool downloads and SHA-256 checksums for each target: deps.json.
 https://github.com/yt-dlp/yt-dlp/tree/2026.12.12 (including third-party dependency notices)

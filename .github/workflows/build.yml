@@ -1,4 +1,4 @@
-name: Build LimeDrop
+name: Build PepeLoad
 on:
   push:
     branches: [desktop-v4]
@@ -14,7 +14,7 @@ jobs:
           - {rid: win-x64, runner: windows-2025}
           - {rid: win-arm64, runner: windows-11-arm}
           - {rid: osx-x64, runner: macos-15-intel}
-          - {rid: osx-arm64, runner: macos-15}
+          - {rid: osx-arm64, runner: macos-latest}
           - {rid: linux-x64, runner: ubuntu-24.04}
           - {rid: linux-arm64, runner: ubuntu-24.04-arm}
     runs-on: ${{ matrix.runner }}
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.rid }}
-          path: LimeDrop-*.zip
+          path: PepeLoad-*.zip
           compression-level: 0
           retention-days: 5
           if-no-files-found: error
@@ -55,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          files=(LimeDrop-*.zip)
+          files=(PepeLoad-*.zip)
           test "${#files[@]}" = 6
           version=$(echo "${files[0]}" | cut -d- -f2)
-          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "LimeDrop $version" --notes "Windows · macOS · Linux" "${files[@]}"
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "PepeLoad $version" --notes "Windows · macOS · Linux" "${files[@]}"

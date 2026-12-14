@@ -9,13 +9,13 @@ using System.Threading.Tasks;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
-namespace LimeDrop;
+namespace PepeLoad;
 partial class App {
-    const string repo="allinex1337/LimeDrop";
+    const string repo="allinex1337/PepeLoad";
     static string rid=>RuntimeInformation.RuntimeIdentifier;
     static string store=>Path.Combine(home,"versions",rid);
     static string pointer=>Path.Combine(store,"active.txt");
-    static string relative=>OperatingSystem.IsMacOS()?"LimeDrop.app/Contents/MacOS/LimeDrop":"LimeDrop/LimeDrop"+extension;
+    static string relative=>OperatingSystem.IsMacOS()?"PepeLoad.app/Contents/MacOS/PepeLoad":"PepeLoad/PepeLoad"+extension;
     static string[] tools={"yt-dlp","gallery-dl","ffprobe","ffmpeg","deno"};
     static bool Valid(string value)=>value!=null&&Regex.IsMatch(value,@"\A\d{1,5}\.\d{1,5}\.\d{1,5}\z");
     static readonly HttpClient github=new(){Timeout=TimeSpan.FromMinutes(45)};
@@ -45,7 +45,7 @@ partial class App {
         }catch{}
     }
     void InitializeUpdates(){
-        github.DefaultRequestHeaders.UserAgent.ParseAdd("LimeDrop/"+version);
+        github.DefaultRequestHeaders.UserAgent.ParseAdd("PepeLoad/"+version);
         Get<TextBlock>("VersionText").Text="v"+version;
         Btn("Updates").Click+=async delegate{await Updates(true);};
         Btn("Install").Click+=async delegate{await Install();};
@@ -61,7 +61,7 @@ partial class App {
         var release=document.RootElement;
         string tag=release.GetProperty("tag_name").GetString();
         if(release.GetProperty("draft").GetBoolean()||release.GetProperty("prerelease").GetBoolean()||!tag.StartsWith("v")||!Valid(tag[1..])||Version.Parse(tag[1..])<=Version.Parse(version))return null;
-        string filename=$"LimeDrop-{tag[1..]}-{rid}.zip";
+        string filename=$"PepeLoad-{tag[1..]}-{rid}.zip";
         string url=$"https://github.com/{repo}/releases/download/{tag}/{filename}";
         foreach(var asset in release.GetProperty("assets").EnumerateArray()){
             if(asset.GetProperty("name").GetString()!=filename||asset.GetProperty("browser_download_url").GetString()!=url||asset.GetProperty("state").GetString()!="uploaded")continue;
@@ -200,11 +200,11 @@ partial class App {
                     writer.Write("test");
                 }
             }
-            Release Example()=>new("4.1.0","",new FileInfo(zip).Length,Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip))).ToLowerInvariant());
-            string name=$"LimeDrop-4.1.0-{rid}.zip";
-            var data=JsonSerializer.Serialize(new{tag_name="v4.1.0",draft=false,prerelease=false,assets=new[]{new{name,state="uploaded",browser_download_url=$"https://github.com/{repo}/releases/download/v4.1.0/{name}",size=Example().Size,digest="sha256:"+Example().Hash}}});
+            Release Example()=>new("4.2.0","",new FileInfo(zip).Length,Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip))).ToLowerInvariant());
+            string name=$"PepeLoad-4.2.0-{rid}.zip";
+            var data=JsonSerializer.Serialize(new{tag_name="v4.2.0",draft=false,prerelease=false,assets=new[]{new{name,state="uploaded",browser_download_url=$"https://github.com/{repo}/releases/download/v4.2.0/{name}",size=Example().Size,digest="sha256:"+Example().Hash}}});
             var accepted=SelectRelease(data)??throw new Exception("Release missing");
-            if(SelectRelease(data.Replace("v4.1.0","v3.0.0"))!=null)throw new Exception("Downgrade");
+            if(SelectRelease(data.Replace("v4.2.0","v3.0.0"))!=null)throw new Exception("Downgrade");
             var stage=Path.Combine(temp,"stage");
             Unpack(zip,stage,accepted,CancellationToken.None);
             void Reject(Release info){
@@ -220,7 +220,7 @@ partial class App {
     async Task Smoke(){
         CheckPackages();
         if(CanonicalLink("https://youtu.be/abcdefghijk?si=test")!="https://www.youtube.com/watch?v=abcdefghijk")throw new Exception("Short URL");
-        if(int.TryParse(Environment.GetEnvironmentVariable("LIMEDROP_TEST_PORT"),out int port)){
+        if(int.TryParse(Environment.GetEnvironmentVariable("PEPELOAD_TEST_PORT"),out int port)){
             await Task.Run(()=>TestEncoders(Path.Combine(home,"fixture.mp4")));
             Link.Text="http://127.0.0.1:"+port+"/test.mp4";
             await Task.Delay(1300);
@@ -250,7 +250,7 @@ partial class App {
         if(Combo("ThemeChoice").SelectedIndex!=3||((SolidColorBrush)window.Resources["bg"]).Color!=Parse(forest[0]))throw new Exception("Forest theme did not persist");
         Combo("ThemeChoice").SelectedIndex=previous;
         Navigate("History");Navigate("Help");Navigate("Home");
-        Notice("Доступно обновление 4.0.5");
+        Notice("Доступно обновление 4.1.1");
         await Task.Delay(500);
         Btn("Dismiss").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         if(Get<Border>("Notice").IsVisible)throw new Exception("Notification still visible");

@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-namespace LimeDrop;
+namespace PepeLoad;
 partial class App {
     class Item {
         public string Name,Url,Ext,Kind,Cover,Id,Note;
@@ -69,7 +69,7 @@ partial class App {
         foreach(char symbol in Path.GetInvalidFileNameChars())name=name.Replace(symbol,'_');
         name=name.Trim().TrimEnd('.');
         if(name.Length>85)name=name.Substring(0,85).TrimEnd();
-        if(name==""||Regex.IsMatch(name,@"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)",RegexOptions.IgnoreCase))name="LimeDrop_"+name;
+        if(name==""||Regex.IsMatch(name,@"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)",RegexOptions.IgnoreCase))name="PepeLoad_"+name;
         return name;
     }
     void LoadHistory(){

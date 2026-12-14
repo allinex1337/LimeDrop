@@ -15,18 +15,18 @@ import zipfile
 Path = pathlib.Path
 rid = sys.argv[1]
 system, arch = rid.split("-")
-version = xml.parse("LimeDrop.csproj").findtext(".//Version")
+version = xml.parse("PepeLoad.csproj").findtext(".//Version")
 windows = system == "win"
 mac = system == "osx"
 suffix = ".exe" if windows else ""
-bundle = Path("package/LimeDrop.app" if mac else "package/LimeDrop")
+bundle = Path("package/PepeLoad.app" if mac else "package/PepeLoad")
 output = bundle / "Contents/MacOS" if mac else bundle
 tools = output / "bin"
 deps = json.loads(Path("deps.json").read_text(encoding="utf-8"))
 tools.mkdir(parents=True)
 run = lambda *args: subprocess.run(args, check=True, timeout=600)
 run("dotnet","publish","-c","Release","-r",rid,"-o",str(output))
-exe = output / ("LimeDrop"+suffix)
+exe = output / ("PepeLoad"+suffix)
 def fetch(name):
     url, digest = deps[name]
     file = Path("downloads") / name
@@ -67,7 +67,7 @@ for file in ["Инструкция.txt","Components.txt","deps.json"]:
     shutil.copyfile(file,resources/file)
 shutil.copytree("licenses",resources/"licenses")
 if mac:
-    info = dict(CFBundleIdentifier="com.allinex1337.limedrop",CFBundleExecutable="LimeDrop",CFBundlePackageType="APPL",CFBundleName="LimeDrop",CFBundleVersion=version,CFBundleShortVersionString=version,NSHighResolutionCapable=True)
+    info = dict(CFBundleIdentifier="com.allinex1337.pepeload",CFBundleExecutable="PepeLoad",CFBundlePackageType="APPL",CFBundleName="PepeLoad",CFBundleVersion=version,CFBundleShortVersionString=version,NSHighResolutionCapable=True)
     (bundle/"Contents/Info.plist").write_bytes(plistlib.dumps(info))
     for file in list(tools.iterdir())+list(output.glob("*.dylib"))+[exe]:
         run("codesign","--force","--sign","-",str(file))
@@ -81,7 +81,7 @@ result = subprocess.check_output([str(exe),"--verify"],timeout=60).decode().stri
 assert result==version,result
 prefix = ["xvfb-run","-a"] if system=="linux" else []
 
-with zipfile.ZipFile(f"LimeDrop-{version}-{rid}.zip","w",zipfile.ZIP_DEFLATED,compresslevel=5) as archive:
+with zipfile.ZipFile(f"PepeLoad-{version}-{rid}.zip","w",zipfile.ZIP_DEFLATED,compresslevel=5) as archive:
     for file in bundle.rglob("*"):
         if file.is_file():
             archive.write(file,file.relative_to("package").as_posix())
@@ -89,7 +89,7 @@ testdir = Path("Проверка ZIP")
 serverdir = Path("fixture")
 serverdir.mkdir()
 shutil.copyfile("test.mp4",serverdir/"test.mp4")
-with zipfile.ZipFile(f"LimeDrop-{version}-{rid}.zip") as archive:
+with zipfile.ZipFile(f"PepeLoad-{version}-{rid}.zip") as archive:
     for entry in archive.infolist():
         path = Path(archive.extract(entry,testdir))
         if not windows:
@@ -97,13 +97,13 @@ with zipfile.ZipFile(f"LimeDrop-{version}-{rid}.zip") as archive:
 handler = functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(serverdir))
 with http.server.ThreadingHTTPServer(("127.0.0.1",0),handler) as server:
     threading.Thread(target=server.serve_forever,daemon=True).start()
-    env = dict(os.environ,LIMEDROP_TEST_PORT=str(server.server_port))
+    env = dict(os.environ,PEPELOAD_TEST_PORT=str(server.server_port))
     app = (testdir / exe.relative_to("package")).resolve()
-    base = testdir / ("LimeDrop Files" if mac else "LimeDrop")
+    base = testdir / ("PepeLoad Files" if mac else "PepeLoad")
     base.mkdir(exist_ok=True)
     run(str(tools/("ffmpeg"+suffix)),"-v","error","-f","lavfi","-i","testsrc2=s=640x360:r=25","-frames:v","75","-c:v","mpeg4",str(base/"fixture.mp4"))
     subprocess.run(prefix+[str(app),"--smoke"],timeout=120,check=True,env=env)
     server.shutdown()
-    base = testdir / ("LimeDrop Files" if mac else "LimeDrop")
+    base = testdir / ("PepeLoad Files" if mac else "PepeLoad")
     assert (base/"Data/history.json").is_file()
     assert any((base/"Downloads").glob("*.mp4"))

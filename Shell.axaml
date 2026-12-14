@@ -1,5 +1,5 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="LimeDrop.Shell"
-    Title="LimeDrop" Icon="/Icons/01.png" Width="514" Height="706" MinWidth="420" MinHeight="480" WindowStartupLocation="CenterScreen"
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="PepeLoad.Shell"
+    Title="PepeLoad" Icon="/Icons/01.png" Width="514" Height="706" MinWidth="420" MinHeight="480" WindowStartupLocation="CenterScreen"
     Background="{DynamicResource bg}" Foreground="{DynamicResource ink}">
   <Window.Styles>
     <Style Selector="Button">
@@ -43,7 +43,7 @@
   <DockPanel>
     <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="0,0,0,14">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="LimeDrop" Classes="heading"/>
+        <TextBlock Text="PepeLoad" Classes="heading"/>
         <TextBlock Grid.Column="1" x:Name="VersionText" Classes="sub" VerticalAlignment="Center"/>
       </Grid>
       <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="2">
@@ -114,7 +114,7 @@
           <Button x:Name="Updates">Проверить обновления</Button>
           <TextBlock x:Name="UpdateInfo" Classes="sub"/>
           <Button x:Name="Manual">Инструкция на GitHub</Button>
-          <TextBlock Classes="sub" Text="Нажмите «Обновить» в уведомлении. LimeDrop дождётся завершения очереди и перезапустится. Крестик скрывает предложение до следующего запуска."/>
+          <TextBlock Classes="sub" Text="Нажмите «Обновить» в уведомлении. PepeLoad дождётся завершения очереди и перезапустится. Крестик скрывает предложение до следующего запуска."/>
 <TextBlock FontSize="23" FontWeight="SemiBold" Text="Как скачать"/>
 <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,18,0,20" Text="Вставьте ссылку. Дождитесь проверки и нажмите «Скачать». По умолчанию сохраняется видео, звук или оригинал фото. В карусели можно выбрать отдельный файл.&#10;&#10;Форматы конвертации зависят от найденного материала. Ограничения сайта и права доступа могут скрывать часть публикации.&#10;&#10;История хранится на этом компьютере. Её очистка не удаляет файлы."/>
 <TextBlock FontSize="17" FontWeight="SemiBold" Text="Что и откуда скачать"/>

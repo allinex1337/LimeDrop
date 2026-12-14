@@ -17,7 +17,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Avalonia.Input.Platform;
-namespace LimeDrop;
+namespace PepeLoad;
 partial class App : Application {
     static string PortableRoot(){
         var here=new DirectoryInfo(AppContext.BaseDirectory);
@@ -26,7 +26,7 @@ partial class App : Application {
         var parent=here.Parent;
         if(parent?.Parent?.Name==System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier&&parent.Parent.Parent?.Name=="versions"&&Valid(parent.Name))
             here=parent.Parent.Parent.Parent;
-        else if(OperatingSystem.IsMacOS()&&here.Name.EndsWith(".app"))return Path.Combine(here.Parent.FullName,"LimeDrop Files");
+        else if(OperatingSystem.IsMacOS()&&here.Name.EndsWith(".app"))return Path.Combine(here.Parent.FullName,"PepeLoad Files");
         return here.FullName;
     }
     static readonly string home=PortableRoot();
@@ -74,7 +74,7 @@ partial class App : Application {
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsIconic(IntPtr handle);
     [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)] static extern int MessageBoxW(IntPtr parent,string text,string title,uint flags);
     static void Alert(string text){
-        if(OperatingSystem.IsWindows()&&!testing)MessageBoxW(IntPtr.Zero,text,"LimeDrop",0x40);
+        if(OperatingSystem.IsWindows()&&!testing)MessageBoxW(IntPtr.Zero,text,"PepeLoad",0x40);
         else Console.Error.WriteLine(text);
     }
     static int ActivateExisting(){
@@ -84,19 +84,19 @@ partial class App : Application {
             foreach(var other in Process.GetProcesses()){
                 using(other){
                     try{
-                        if(other.Id==current.Id||other.SessionId!=current.SessionId||!other.ProcessName.StartsWith("LimeDrop",StringComparison.OrdinalIgnoreCase)||other.MainWindowTitle!="LimeDrop")continue;
+                        if(other.Id==current.Id||other.SessionId!=current.SessionId||!other.ProcessName.StartsWith("PepeLoad",StringComparison.OrdinalIgnoreCase)||other.MainWindowTitle!="PepeLoad")continue;
                         if(other.MainModule?.FileName!=Environment.ProcessPath)continue;
                         var handle=other.MainWindowHandle;
                         if(handle==IntPtr.Zero)continue;
                         if(IsIconic(handle))ShowWindowAsync(handle,9);
-                        if(!SetForegroundWindow(handle))Alert("LimeDrop уже открыт. Переключитесь на него на панели задач.");
+                        if(!SetForegroundWindow(handle))Alert("PepeLoad уже открыт. Переключитесь на него на панели задач.");
                         return 0;
                     }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
                 }
             }
             System.Threading.Thread.Sleep(180);
         }
-        Alert("LimeDrop уже запущен. Дождитесь открытия окна или закройте предыдущую копию.");
+        Alert("PepeLoad уже запущен. Дождитесь открытия окна или закройте предыдущую копию.");
         return 0;
     }
     [STAThread] static int Main(string[] args){
@@ -104,7 +104,7 @@ partial class App : Application {
         catch(Exception error){
             string log=Path.Combine(root,"startup.log");
             try{File.WriteAllText(log,error.ToString());}catch{log="";}
-            Alert("Не удалось запустить LimeDrop. "+error.GetBaseException().Message+Environment.NewLine+log);
+            Alert("Не удалось запустить PepeLoad. "+error.GetBaseException().Message+Environment.NewLine+log);
             return 1;
         }
     }
@@ -114,9 +114,9 @@ partial class App : Application {
         Directory.SetCurrentDirectory(home);
         Directory.CreateDirectory(defaultFolder);
         if(Forward())return 0;
-        using var guard=new System.Threading.Mutex(true,"LimeDrop4-"+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(root)))[..16],out bool owner);
+        using var guard=new System.Threading.Mutex(true,"PepeLoad4-"+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(root)))[..16],out bool owner);
         if(!owner)return ActivateExisting();
-        if(Verify(false)!=0){Alert("Не найдены компоненты LimeDrop. Распакуйте весь ZIP вместе с папкой bin или скачайте отдельный EXE для Windows из Releases.");return 2;}
+        if(Verify(false)!=0){Alert("Не найдены компоненты PepeLoad. Распакуйте весь ZIP вместе с папкой bin.");return 2;}
         int result=AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
         guard.ReleaseMutex();
         if(restart!=null){
@@ -140,7 +140,7 @@ partial class App : Application {
         base.OnFrameworkInitializationCompleted();
     }
     async Task<bool> Confirm(string question){
-        var dialog=new Window{Title="LimeDrop",Icon=window.Icon,Width=375,MinHeight=164,SizeToContent=SizeToContent.Height,CanResize=false,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var dialog=new Window{Title="PepeLoad",Icon=window.Icon,Width=375,MinHeight=164,SizeToContent=SizeToContent.Height,CanResize=false,WindowStartupLocation=WindowStartupLocation.CenterOwner};
         var yes=new Button{Content="Да"};
         var no=new Button{Content="Отмена",IsCancel=true};
         yes.Click+=delegate{dialog.Close(true);};
@@ -177,7 +177,7 @@ partial class App : Application {
             }
         };
         Btn("Open").Click+=delegate{Reveal(null);};
-        Btn("Manual").Click+=delegate{try{Process.Start(new ProcessStartInfo("https://github.com/allinex1337/LimeDrop#readme"){UseShellExecute=true});}catch{Status("Не удалось открыть браузер.");}};
+        Btn("Manual").Click+=delegate{try{Process.Start(new ProcessStartInfo("https://github.com/allinex1337/PepeLoad#readme"){UseShellExecute=true});}catch{Status("Не удалось открыть браузер.");}};
         Combo("ThemeChoice").ItemsSource=new[]{"Тёмная","Светлая","Полночь","Лес"};
         Combo("ColorChoice").ItemsSource=new[]{"Лайм","Лёд","Сирень","Персик","Роза"};
         Combo("Speed").ItemsSource=new[]{"Без ограничений","1 МБ/с","3 МБ/с","5 МБ/с","10 МБ/с","20 МБ/с"};
@@ -200,7 +200,7 @@ partial class App : Application {
         for(int index=0;index<iconNames.Length;index++){
             int choice=index;
             string number=(index+1).ToString("00");
-            using var stream=Avalonia.Platform.AssetLoader.Open(new Uri("avares://LimeDrop/Icons/"+number+".png"));
+            using var stream=Avalonia.Platform.AssetLoader.Open(new Uri("avares://PepeLoad/Icons/"+number+".png"));
             var pixel=new Avalonia.Media.Imaging.Bitmap(stream);
             titleIcons.Add(new WindowIcon(pixel));
             var image=new Image{Source=pixel,Width=32,Height=32};
@@ -239,7 +239,7 @@ partial class App : Application {
     void SetFolder(string value){
         folder=value;
         var block=Get<TextBlock>("Folder");
-        block.Text=value;ToolTip.SetTip(block,value);
+        block.Text=Path.GetRelativePath(home,value);ToolTip.SetTip(block,value);
     }
     Color Parse(string hex){return Color.Parse(hex);}
     void Theme(){

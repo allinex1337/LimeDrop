@@ -5,7 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 
-namespace LimeDrop;
+namespace PepeLoad;
 partial class App {
     record Engine(string Name,string Options,string Device="",bool Upload=false,bool Cpu=false){
         public string Command(string source,int threads){
