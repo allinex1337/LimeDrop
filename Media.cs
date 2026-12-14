@@ -89,12 +89,12 @@ partial class App {
         Get<TextBlock>("Empty").IsVisible=history.Count==0;
         Btn("Clear").IsEnabled=history.Count>0||historyWarning;
         foreach(var row in history.Take(historyLimit)){
-            var group=new StackPanel{Width=336};
+            var group=new StackPanel{Spacing=3};
             group.Children.Add(new TextBlock{Text=Path.GetFileName(row.PathName),TextTrimming=TextTrimming.CharacterEllipsis});
-            var info=new TextBlock{Text=row.Date+"    ·    "+row.Kind+(string.IsNullOrEmpty(row.Elapsed)?"":"    ·    "+row.Elapsed),FontSize=12};
+            var info=new TextBlock{Text=row.Date+"    ·    "+row.Kind+(string.IsNullOrEmpty(row.Elapsed)?"":"    ·    "+row.Elapsed),FontSize=12,TextWrapping=TextWrapping.Wrap};
             info.Foreground=(IBrush)window.Resources["muted"];
             group.Children.Add(info);
-            var entry=new Button{Content=group,Height=54,Margin=new Thickness(0,0,0,6)};
+            var entry=new Button{Content=group,MinHeight=56,HorizontalContentAlignment=Avalonia.Layout.HorizontalAlignment.Stretch,Margin=new Thickness(0,0,0,6)};
             string path;
             try{path=Path.GetFullPath(row.PathName,home);}catch{continue;}
             entry.Click+=delegate{Reveal(path);};

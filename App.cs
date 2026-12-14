@@ -140,7 +140,7 @@ partial class App : Application {
         base.OnFrameworkInitializationCompleted();
     }
     async Task<bool> Confirm(string question){
-        var dialog=new Window{Title="LimeDrop",Width=375,Height=164,CanResize=false,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var dialog=new Window{Title="LimeDrop",Icon=window.Icon,Width=375,MinHeight=164,SizeToContent=SizeToContent.Height,CanResize=false,WindowStartupLocation=WindowStartupLocation.CenterOwner};
         var yes=new Button{Content="Да"};
         var no=new Button{Content="Отмена",IsCancel=true};
         yes.Click+=delegate{dialog.Close(true);};
@@ -182,6 +182,7 @@ partial class App : Application {
         Combo("ColorChoice").ItemsSource=new[]{"Лайм","Лёд","Сирень","Персик","Роза"};
         Combo("Speed").ItemsSource=new[]{"Без ограничений","1 МБ/с","3 МБ/с","5 МБ/с","10 МБ/с","20 МБ/с"};
         Combo("Encoder").ItemsSource=new[]{"Быстро · без пересжатия, если возможно","Для монтажа · Авто GPU / CPU","Для монтажа · только CPU","Для монтажа · приоритет GPU"};
+        SetupIcons();
         Load(false);
         foreach(string key in new[]{"ColorChoice","ThemeChoice","Speed","Encoder"})
             Combo(key).SelectionChanged+=delegate{if(!changing){Theme();ConfigureQueue();Save();}};
@@ -190,6 +191,35 @@ partial class App : Application {
         Btn("Reset").Click+=delegate{Load(true);ConfigureQueue();Save();if(items.Count>0)Options();};
         ConfigureQueue();
         Navigate("Home");
+    }
+    static readonly string[] iconNames={"Росток","Метеор","Планер","Кассета","Лягушка","Призма","Разряд","Пульс","Байт","Лис"};
+    int iconChoice;
+    readonly List<WindowIcon> titleIcons=new();
+    void SetupIcons(){
+        var grid=Get<Avalonia.Controls.Primitives.UniformGrid>("IconGrid");
+        for(int index=0;index<iconNames.Length;index++){
+            int choice=index;
+            string number=(index+1).ToString("00");
+            using var stream=Avalonia.Platform.AssetLoader.Open(new Uri("avares://LimeDrop/Icons/"+number+".png"));
+            var pixel=new Avalonia.Media.Imaging.Bitmap(stream);
+            titleIcons.Add(new WindowIcon(pixel));
+            var image=new Image{Source=pixel,Width=32,Height=32};
+            RenderOptions.SetBitmapInterpolationMode(image,Avalonia.Media.Imaging.BitmapInterpolationMode.None);
+            var button=new Button{Content=image};
+            button.Classes.Add("pixel");
+            string label=number+" · "+iconNames[index];
+            Avalonia.Automation.AutomationProperties.SetName(button,label);
+            ToolTip.SetTip(button,label);
+            button.Click+=delegate{SetIcon(choice);Save();};
+            grid.Children.Add(button);
+        }
+    }
+    void SetIcon(int choice){
+        iconChoice=choice;
+        window.Icon=titleIcons[choice];
+        Get<TextBlock>("IconLabel").Text="Значок окна · "+(choice+1).ToString("00")+" "+iconNames[choice];
+        var buttons=Get<Avalonia.Controls.Primitives.UniformGrid>("IconGrid").Children;
+        for(int index=0;index<buttons.Count;index++)buttons[index].Classes.Set("chosen",index==choice);
     }
     string currentPage;
     void Highlight(string name,bool active){
@@ -223,7 +253,14 @@ partial class App : Application {
         window.Resources["tint"]=new SolidColorBrush(Color.FromArgb(38,accent.R,accent.G,accent.B));
         window.Resources["accent"]=new SolidColorBrush(index==1?Parse(new[]{"#527400","#006887","#7740AD","#994B00","#A32A62"}[selected]):accent);
         if(currentPage!=null)foreach(string name in navigation)Highlight(name,currentPage==name);
+        window.Resources["actionInk"]=index==1?Brushes.White:Brushes.Black;
         Btn("Start").Foreground=index==1?Brushes.White:Brushes.Black;
+        foreach(var entry in transfers){
+            entry.Row.Background=(IBrush)window.Resources["panel"];
+            entry.Info.Foreground=(IBrush)window.Resources["muted"];
+            entry.Progress.Foreground=(IBrush)window.Resources["accent"];
+            entry.Progress.Background=(IBrush)window.Resources["field"];
+        }
     }
     void Load(bool reset){
         ready=false;changing=true;
@@ -239,6 +276,7 @@ partial class App : Application {
         Get<CheckBox>("ShowFolder").IsChecked=read(8,2)==1;
         Get<CheckBox>("AddID").IsChecked=read(9,2)==1;
         window.Topmost=read(10,2)==1;Get<CheckBox>("OnTop").IsChecked=window.Topmost;
+        SetIcon(read(11,iconNames.Length));
         SetFolder(values.Length>12?ResolveFolder(values[12]):defaultFolder);
         Combo("Parallel").SelectedIndex=values.Length>13?read(13,6):2;
         changing=false;Theme();ready=true;
@@ -246,7 +284,7 @@ partial class App : Application {
     void Save(){
         if(!ready)return;
         try{
-            int[] values={videoFormat,audioFormat,resolution,bitrate,Combo("ThemeChoice").SelectedIndex,Combo("ColorChoice").SelectedIndex,Combo("Speed").SelectedIndex,Combo("Encoder").SelectedIndex,Flag("ShowFolder")?1:0,Flag("AddID")?1:0,Flag("OnTop")?1:0,0};
+            int[] values={videoFormat,audioFormat,resolution,bitrate,Combo("ThemeChoice").SelectedIndex,Combo("ColorChoice").SelectedIndex,Combo("Speed").SelectedIndex,Combo("Encoder").SelectedIndex,Flag("ShowFolder")?1:0,Flag("AddID")?1:0,Flag("OnTop")?1:0,iconChoice};
             string savedFolder=folder==defaultFolder?"":Path.GetRelativePath(home,folder);
             File.WriteAllText(config,string.Join("\r\n",values)+"\r\n"+savedFolder+"\r\n"+Combo("Parallel").SelectedIndex,Encoding.UTF8);
         }catch{Status("Не удалось сохранить настройки. Проверьте права на папку.");}

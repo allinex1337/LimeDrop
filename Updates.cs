@@ -233,13 +233,24 @@ partial class App {
             if(!File.Exists(saved)||Path.GetDirectoryName(saved)!=defaultFolder||!File.Exists(historyFile))throw new Exception("Portable download failed");
         }
         Navigate("Settings");
+        int previousIcon=iconChoice;
+        var grid=Get<Avalonia.Controls.Primitives.UniformGrid>("IconGrid");
+        if(grid.Children.Count!=10)throw new Exception("Missing window icons");
+        for(int index=0;index<grid.Children.Count;index++){
+            ((Button)grid.Children[index]).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            if(iconChoice!=index||window.Icon!=titleIcons[index])throw new Exception("Icon selection failed");
+        }
+        Load(false);
+        if(iconChoice!=9)throw new Exception("Icon did not persist");
+        SetIcon(previousIcon);
+        Save();
         int previous=Combo("ThemeChoice").SelectedIndex;
         Combo("ThemeChoice").SelectedIndex=3;
         Load(false);
         if(Combo("ThemeChoice").SelectedIndex!=3||((SolidColorBrush)window.Resources["bg"]).Color!=Parse(forest[0]))throw new Exception("Forest theme did not persist");
         Combo("ThemeChoice").SelectedIndex=previous;
         Navigate("History");Navigate("Help");Navigate("Home");
-        Notice("Доступно обновление 4.0.2");
+        Notice("Доступно обновление 4.0.5");
         await Task.Delay(500);
         Btn("Dismiss").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         if(Get<Border>("Notice").IsVisible)throw new Exception("Notification still visible");

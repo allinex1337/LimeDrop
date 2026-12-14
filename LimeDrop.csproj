@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>4.0.3</Version>
+    <Version>4.0.4</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
     <SelfContained>true</SelfContained>
@@ -12,6 +12,6 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23"/>
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23"/>
-    <AvaloniaResource Include="logo.ico"/>
+    <AvaloniaResource Include="Icons/*.png"/>
   </ItemGroup>
 </Project>

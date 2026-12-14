@@ -111,12 +111,12 @@ partial class App {
         var card=new Border{Margin=new Thickness(0,7,0,0),Padding=new Thickness(11,8,8,9),CornerRadius=new CornerRadius(10)};
         card.Background=(IBrush)window.Resources["panel"];
         var dock=new DockPanel();
-        var action=new Button{Content="Отмена",Height=30,FontSize=12,Width=75,Margin=new Thickness(6,0,0,0)};
+        var action=new Button{Content="Отмена",MinHeight=36,VerticalAlignment=Avalonia.Layout.VerticalAlignment.Center,FontSize=13,MinWidth=86,Padding=new Thickness(10,5),Margin=new Thickness(6,0,0,0)};
         DockPanel.SetDock(action,Dock.Right);
         dock.Children.Add(action);
         var main=new StackPanel();
         var name=new TextBlock{Text=transfer.Source.Name+" · "+transfer.Format.Ext.ToUpperInvariant(),TextTrimming=TextTrimming.CharacterEllipsis,FontSize=13};
-        var info=new TextBlock{FontSize=12,Margin=new Thickness(0,2,0,4),TextTrimming=TextTrimming.CharacterEllipsis};
+        var info=new TextBlock{FontSize=12,Margin=new Thickness(0,2,0,4),TextWrapping=TextWrapping.Wrap};
         info.Foreground=(IBrush)window.Resources["muted"];
         var progress=new ProgressBar{Height=3,BorderThickness=new Thickness(0)};
         progress.Foreground=(IBrush)window.Resources["accent"];

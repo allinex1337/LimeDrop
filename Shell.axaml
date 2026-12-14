@@ -1,24 +1,55 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="LimeDrop.Shell"
-    Title="LimeDrop" Icon="/logo.ico" Width="514" Height="706" MinWidth="420" MinHeight="480" WindowStartupLocation="CenterScreen"
+    Title="LimeDrop" Icon="/Icons/01.png" Width="514" Height="706" MinWidth="420" MinHeight="480" WindowStartupLocation="CenterScreen"
     Background="{DynamicResource bg}" Foreground="{DynamicResource ink}">
   <Window.Styles>
-    <Style Selector="Button"><Setter Property="CornerRadius" Value="9"/><Setter Property="Padding" Value="11,8"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="MinHeight" Value="36"/>
+      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Opacity" Value="1"/>
+      <Setter Property="Background" Value="{DynamicResource field}"/>
+      <Setter Property="Foreground" Value="{DynamicResource muted}"/>
+    </Style>
+    <Style Selector="Button#Start:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource accent}"/>
+      <Setter Property="Foreground" Value="{DynamicResource actionInk}"/>
+      <Setter Property="Opacity" Value="0.93"/>
+    </Style>
+    <Style Selector="Button#Start:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Opacity" Value="0.80"/>
+    </Style>
+    <Style Selector="Button.pixel">
+      <Setter Property="Padding" Value="2,6"/>
+      <Setter Property="Margin" Value="3"/>
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Background" Value="{DynamicResource field}"/>
+    </Style>
+    <Style Selector="Button.pixel.chosen">
+      <Setter Property="Background" Value="{DynamicResource tint}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource accent}"/>
+    </Style>
     <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="CornerRadius" Value="8"/><Setter Property="MinHeight" Value="38"/></Style>
     <Style Selector="Border.card"><Setter Property="CornerRadius" Value="16"/><Setter Property="Background" Value="{DynamicResource panel}"/><Setter Property="Padding" Value="17"/></Style>
     <Style Selector="TextBlock.sub"><Setter Property="Foreground" Value="{DynamicResource muted}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/></Style>
     <Style Selector="TextBlock.heading"><Setter Property="FontSize" Value="20"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
   </Window.Styles>
-  <DockPanel Margin="18,14">
+  <Border Background="{DynamicResource bg}" Padding="18,14">
+  <DockPanel>
     <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="0,0,0,14">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <Border Background="{DynamicResource accent}" Width="26" Height="26" CornerRadius="13"><TextBlock Text="↓" Foreground="Black" FontSize="18" HorizontalAlignment="Center"/></Border>
-        <TextBlock Grid.Column="1" Text="LimeDrop" Margin="8,0" Classes="heading"/>
-        <TextBlock Grid.Column="2" x:Name="VersionText" Classes="sub" VerticalAlignment="Center"/>
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="LimeDrop" Classes="heading"/>
+        <TextBlock Grid.Column="1" x:Name="VersionText" Classes="sub" VerticalAlignment="Center"/>
       </Grid>
       <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="2">
         <Button x:Name="Home">Загрузки</Button>
         <Button Grid.Column="1" x:Name="History">История</Button>
-        <Button Grid.Column="2" x:Name="Settings" Padding="4,8">Настройки</Button>
+        <Button Grid.Column="2" x:Name="Settings" Padding="4,5">Настройки</Button>
         <Button Grid.Column="3" x:Name="Help">Справка</Button>
       </Grid>
       <Border IsVisible="False" x:Name="Notice" Background="{DynamicResource tint}" CornerRadius="12" Padding="13,10">
@@ -47,12 +78,12 @@
                 <TextBlock x:Name="Folder" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource muted}"/>
                 <Button x:Name="Browse" Grid.Column="1" FontSize="12">Изменить</Button><Button x:Name="Open" Grid.Column="2" FontSize="12">Открыть</Button>
               </Grid>
-              <Button x:Name="Start" Height="44" FontWeight="Bold" Background="{DynamicResource accent}" IsEnabled="False">Скачать</Button>
+              <Button x:Name="Start" MinHeight="44" FontWeight="Bold" Background="{DynamicResource accent}" IsEnabled="False">Скачать</Button>
               <ProgressBar x:Name="Progress" Height="3" IsVisible="False"/>
               <TextBlock x:Name="Status" Classes="sub" Text="YouTube   ·   Instagram   ·   прямые ссылки"/>
             </StackPanel>
           </Border>
-          <DockPanel><Button DockPanel.Dock="Right" FontSize="12" x:Name="RemoveDone">Убрать готовые</Button><TextBlock x:Name="Totals" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+          <DockPanel><Button DockPanel.Dock="Right" FontSize="12" x:Name="RemoveDone">Убрать готовые</Button><TextBlock x:Name="Totals" TextWrapping="Wrap" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
           <TextBlock x:Name="EmptyQueue" Classes="sub" Text="Здесь появятся прогресс и время загрузки."/>
           <StackPanel x:Name="Jobs"/>
         </StackPanel>
@@ -64,6 +95,8 @@
           <Border Classes="card"><StackPanel Spacing="9">
             <TextBlock Classes="heading" Text="Оформление"/>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="10"><ComboBox x:Name="ThemeChoice"/><ComboBox Grid.Column="1" x:Name="ColorChoice"/></Grid>
+            <TextBlock Classes="sub" x:Name="IconLabel" Margin="0,6,0,0"/>
+            <UniformGrid x:Name="IconGrid" Columns="5" Rows="2" Margin="-3,-3,-3,0"/>
             <CheckBox x:Name="OnTop">Поверх других окон</CheckBox>
           </StackPanel></Border>
           <Border Classes="card"><StackPanel Spacing="9">
@@ -94,4 +127,5 @@
       </Grid>
     </ScrollViewer>
   </DockPanel>
+  </Border>
 </Window>
