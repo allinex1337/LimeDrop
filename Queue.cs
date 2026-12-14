@@ -17,7 +17,8 @@ partial class App {
         public Choice Format;
         public string Quality,Folder,Target;
         public int Rate,Reserved;
-        public bool CpuOnly,Fast,AddId,Running,Done,Network;
+        public string Engine;
+        public bool PreferGpu,CpuOnly,Fast,AddId,Running,Done,Network;
         public readonly Stopwatch Clock=new Stopwatch();
         public readonly CancellationTokenSource Cancel=new CancellationTokenSource();
 
@@ -98,7 +99,7 @@ partial class App {
         int count=selected.Count;
         foreach(var item in selected){
             var format=choice.Type=="batch"?(item.Direct?new Choice("","original",item.Ext):new Choice("","video","mp4")):choice;
-            var transfer=new Transfer{Source=item,Format=format,Quality=Combo("Quality").SelectedItem as string??"",Folder=folder,Rate=bitrate,CpuOnly=Combo("Encoder").SelectedIndex==2,Fast=Combo("Encoder").SelectedIndex==0,AddId=Flag("AddID")};
+            var transfer=new Transfer{Source=item,Format=format,Quality=Combo("Quality").SelectedItem as string??"",Folder=folder,Rate=bitrate,PreferGpu=Combo("Encoder").SelectedIndex==3,CpuOnly=Combo("Encoder").SelectedIndex==2,Fast=Combo("Encoder").SelectedIndex==0,AddId=Flag("AddID")};
             transfers.Add(transfer);
             AddRow(transfer);
         }
@@ -198,7 +199,7 @@ partial class App {
         Allocate(transfer);
         try{
             transfer.Target=await Task.Run(()=>ProcessFile(transfer));
-            Complete(transfer,"Готово");
+            Complete(transfer,transfer.Engine==null?"Готово":"Готово · "+transfer.Engine);
             history.Insert(0,new Entry{PathName=Path.GetRelativePath(home,transfer.Target),Date=DateTime.Now.ToString("dd.MM.yyyy   HH:mm"),Kind=transfer.Format.Ext.ToUpperInvariant(),Elapsed=Duration(transfer.Clock.Elapsed)});
             PersistHistory();
             if(Get<StackPanel>("HistoryPage").IsVisible)RenderHistory();

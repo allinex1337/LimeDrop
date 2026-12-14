@@ -221,6 +221,7 @@ partial class App {
         CheckPackages();
         if(CanonicalLink("https://youtu.be/abcdefghijk?si=test")!="https://www.youtube.com/watch?v=abcdefghijk")throw new Exception("Short URL");
         if(int.TryParse(Environment.GetEnvironmentVariable("LIMEDROP_TEST_PORT"),out int port)){
+            await Task.Run(()=>TestEncoders(Path.Combine(home,"fixture.mp4")));
             Link.Text="http://127.0.0.1:"+port+"/test.mp4";
             await Task.Delay(1300);
             while(busy)await Task.Delay(100);

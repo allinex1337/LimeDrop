@@ -181,7 +181,7 @@ partial class App : Application {
         Combo("ThemeChoice").ItemsSource=new[]{"Тёмная","Светлая","Полночь","Лес"};
         Combo("ColorChoice").ItemsSource=new[]{"Лайм","Лёд","Сирень","Персик","Роза"};
         Combo("Speed").ItemsSource=new[]{"Без ограничений","1 МБ/с","3 МБ/с","5 МБ/с","10 МБ/с","20 МБ/с"};
-        Combo("Encoder").ItemsSource=new[]{"Быстро · без пересжатия, если возможно","Для монтажа · H.264 + AAC (MP4 / MOV)","Для монтажа · только CPU"};
+        Combo("Encoder").ItemsSource=new[]{"Быстро · без пересжатия, если возможно","Для монтажа · Авто GPU / CPU","Для монтажа · только CPU","Для монтажа · приоритет GPU"};
         Load(false);
         foreach(string key in new[]{"ColorChoice","ThemeChoice","Speed","Encoder"})
             Combo(key).SelectionChanged+=delegate{if(!changing){Theme();ConfigureQueue();Save();}};
@@ -235,7 +235,7 @@ partial class App : Application {
         };
         videoFormat=read(0,videos.Length);audioFormat=read(1,audios.Length);resolution=read(2,sizes.Length);bitrate=read(3,rates.Length);
         Combo("ThemeChoice").SelectedIndex=read(4,4);Combo("ColorChoice").SelectedIndex=read(5,5);
-        Combo("Speed").SelectedIndex=read(6,limits.Length);Combo("Encoder").SelectedIndex=read(7,3);
+        Combo("Speed").SelectedIndex=read(6,limits.Length);Combo("Encoder").SelectedIndex=read(7,4);
         Get<CheckBox>("ShowFolder").IsChecked=read(8,2)==1;
         Get<CheckBox>("AddID").IsChecked=read(9,2)==1;
         window.Topmost=read(10,2)==1;Get<CheckBox>("OnTop").IsChecked=window.Topmost;
@@ -261,7 +261,7 @@ partial class App : Application {
         }catch{Status("Не удалось открыть папку.");}
     }
     static string Quote(string value){return "\""+value.Replace("\"","")+"\"";}
-    string Run(string name,string arguments,string directory,Action<string> receive,Transfer task=null){
+    string Run(string name,string arguments,string directory,Action<string> receive,Transfer task=null,int timeoutMs=0){
         var token=task==null?cancellation.Token:task.Cancel.Token;
         var error=new StringBuilder();
         var info=new ProcessStartInfo(Path.Combine(bin,name+extension),arguments){
@@ -286,6 +286,12 @@ partial class App : Application {
             process.Start();
             using var registration=token.Register(()=>{try{process.Kill(true);}catch{}});
             process.BeginOutputReadLine();process.BeginErrorReadLine();
+            if(timeoutMs>0&&!process.WaitForExit(timeoutMs)){
+                try{process.Kill(true);}catch(InvalidOperationException){}
+                process.WaitForExit();
+                token.ThrowIfCancellationRequested();
+                return "Encoder test timed out";
+            }
             process.WaitForExit();
             if(task==null?cancelled:task.Cancel.IsCancellationRequested)throw new OperationCanceledException();
 

@@ -506,15 +506,19 @@ partial class App {
         if(result==null)throw new Exception("Сайт не вернул выбранный файл.");
         return result;
     }
-    string preferredEncoder="Intel Quick Sync";
-    bool CanCopyVideo(string source,string directory,Transfer task,out bool copyAudio){
+
+    bool CanCopyVideo(string source,string directory,Transfer task,out bool copyAudio,out double duration,out string profile){
+        profile="";duration=0;
         copyAudio=false;
         var data=new StringBuilder();
-        string error=Run("ffprobe","-v error -protocol_whitelist file,pipe -show_entries stream=codec_type,codec_name,pix_fmt,width,height -of json "+Quote(source),directory,line=>data.AppendLine(line),task);
+        string error=Run("ffprobe","-v error -protocol_whitelist file,pipe -show_entries format=duration:stream=codec_type,codec_name,pix_fmt,width,height,avg_frame_rate -of json "+Quote(source),directory,line=>data.AppendLine(line),task);
         if(error!=null)return false;
-        var streams=ArrayOf(Value(Dict(ParseData(data.ToString())),"streams")).Select(Dict);
+        var meta=Dict(ParseData(data.ToString()));
+        double.TryParse(Str(Dict(Value(meta,"format")),"duration"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out duration);
+        var streams=ArrayOf(Value(meta,"streams")).Select(Dict);
         var video=streams.FirstOrDefault(row=>Str(row,"codec_type")=="video");
         var audio=streams.FirstOrDefault(row=>Str(row,"codec_type")=="audio");
+        if(video!=null)profile=string.Join("/",new[]{"width","height","codec_name","pix_fmt","avg_frame_rate"}.Select(key=>Str(video,key)));
         copyAudio=audio==null||Str(audio,"codec_name")=="aac";
         return video!=null&&Str(video,"codec_name")=="h264"&&Str(video,"pix_fmt")=="yuv420p"
             &&Convert.ToInt32(Value(video,"width"))%2==0&&Convert.ToInt32(Value(video,"height"))%2==0;
@@ -533,7 +537,7 @@ partial class App {
         string result=Path.Combine(directory,"result."+ext);
         string command="-nostdin -v error -protocol_whitelist file,pipe -i "+Quote(source)+(choice.Type=="audio"?" -map 0:a:0 ":picture?" -frames:v 1 -q:v 2 ":" -map 0:v:0 -map 0:a:0? ")+"-map_metadata -1 ";
         string bitrateValue=rates[rate].Split(' ')[0]+"k";
-        int threads=choice.Type=="video"?Math.Max(2,Math.Min(8,Environment.ProcessorCount/2)):2;
+        int threads=choice.Type=="video"?Math.Clamp(Environment.ProcessorCount-2,1,16):2;
         Func<string,string> convert=options=>Run("ffmpeg",command+options+" -threads "+threads+" -y "+Quote(result),directory,line=>{},task);
         task.Report("Ожидание конвертации");
         converters.Wait(task.Cancel.Token);
@@ -542,21 +546,14 @@ partial class App {
         bool h264=choice.Type=="video"&&new[]{"mp4","mov","mkv","m4v","ts","flv"}.Contains(ext);
         if(error!=null&&h264){
             bool copyAudio;
-            if(CanCopyVideo(source,directory,task,out copyAudio)){
+            if(CanCopyVideo(source,directory,task,out copyAudio,out var duration,out var profile)){
                 task.Report(copyAudio?"Без пересжатия":"Конвертация только звука");
                 error=convert("-c:v copy "+(copyAudio?"-c:a copy":"-c:a aac -b:a 192k"));
                 if(error!=null&&copyAudio)error=convert("-c:v copy -c:a aac -b:a 192k");
             }
-            if(error!=null&&!task.CpuOnly){
-                foreach(string device in (OperatingSystem.IsMacOS()?new[]{"Apple VideoToolbox"}:new[]{"Intel Quick Sync","NVIDIA NVENC"}).OrderByDescending(name=>name==preferredEncoder)){
-                    task.Report("H.264 · "+device);
-                    string codec=device=="Apple VideoToolbox"?"h264_videotoolbox -q:v 65":device=="Intel Quick Sync"?"h264_qsv -preset veryfast -global_quality 19":"h264_nvenc -preset p4 -rc vbr -cq 19 -b:v 0";
-                    error=convert("-vf pad=ceil(iw/2)*2:ceil(ih/2)*2,format=nv12 -c:v "+codec+" -c:a aac -b:a 192k");
-                    if(error==null){preferredEncoder=device;break;}
-                }
-            }
+            if(error!=null)error=EncodeVideo(source,directory,result,task,threads,duration,profile);
         }
-        if(error!=null){
+        if(error!=null&&!h264){
             task.Report("Конвертация в "+ext.ToUpperInvariant()+(h264?" · CPU":"…"));
             error=convert(picture?"":Codec(ext,bitrateValue,false));
         }
