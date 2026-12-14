@@ -32,7 +32,7 @@ jobs:
           cp -R licenses Components.txt deps.json Инструкция.txt "$target/Resources/"
           chmod +x "$target/MacOS/LimeDrop" "$target/MacOS/bin/"*
           for file in "$target/MacOS/bin/"* "$target/MacOS/"*.dylib "$target/MacOS/LimeDrop"; do
-            lipo -verify_arch arm64 "$file"
+            lipo "$file" -verify_arch arm64
             codesign --force --sign - "$file"
           done
           codesign --force --sign - LimeDrop.app
