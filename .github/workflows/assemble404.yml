@@ -1,0 +1,72 @@
+name: Assemble 4.0.4 with cross-compiled Apple Silicon app
+on:
+  push:
+    branches: [assemble-404]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e2d971a1caeaa0297b5c7f3c79611ec56018bf0f
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Reuse checked tool binaries and cross-publish app
+        run: |
+          set -eu
+          curl -fsSL --retry 4 https://github.com/allinex1337/LimeDrop/releases/download/v4.0.2/LimeDrop-4.0.2-osx-arm64.zip -o previous.zip
+          echo "46566584c4eb932a1c62f5ca70cd3bbb92fcfab5886833970566770ac7aff656  previous.zip" | shasum -a 256 -c -
+          unzip -q previous.zip -d previous
+          target=LimeDrop.app/Contents
+          dotnet publish -c Release -r osx-arm64 -o "$target/MacOS"
+          cp -R "previous/$target/MacOS/bin" "$target/MacOS/bin"
+          cp "previous/$target/Info.plist" "$target/"
+          plutil -replace CFBundleVersion -string 4.0.4 "$target/Info.plist"
+          plutil -replace CFBundleShortVersionString -string 4.0.4 "$target/Info.plist"
+          mkdir "$target/Resources"
+          cp -R licenses Components.txt deps.json Инструкция.txt "$target/Resources/"
+          chmod +x "$target/MacOS/LimeDrop" "$target/MacOS/bin/"*
+          for file in "$target/MacOS/bin/"* "$target/MacOS/"*.dylib "$target/MacOS/LimeDrop"; do
+            lipo "$file" -verify_arch arm64
+            codesign --force --sign - "$file"
+          done
+          codesign --force --sign - LimeDrop.app
+          codesign --verify --deep --strict LimeDrop.app
+          zip -qr LimeDrop-4.0.4-osx-arm64.zip LimeDrop.app
+          unzip -tq LimeDrop-4.0.4-osx-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osx-arm64
+          path: LimeDrop-4.0.4-osx-arm64.zip
+          compression-level: 0
+          retention-days: 5
+  draft:
+    needs: assemble
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49414708299
+          github-token: ${{ github.token }}
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: osx-arm64
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          files=(LimeDrop-4.0.4-*.zip)
+          test "${#files[@]}" = 6
+          for file in "${files[@]}"; do unzip -tq "$file"; done
+          if gh release view v4.0.4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          gh release create v4.0.4 --repo "$GITHUB_REPOSITORY" --target e2d971a1caeaa0297b5c7f3c79611ec56018bf0f --draft --title "LimeDrop 4.0.4" --notes "Windows · macOS · Linux" "${files[@]}"
+
