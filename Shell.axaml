@@ -44,7 +44,10 @@
     <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="0,0,0,14">
       <Grid ColumnDefinitions="*,Auto">
         <TextBlock Text="PepeLoad" Classes="heading"/>
-        <TextBlock Grid.Column="1" x:Name="VersionText" Classes="sub" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <TextBlock x:Name="VersionText" Classes="sub" VerticalAlignment="Center"/>
+          <Button x:Name="UpdateHub" MinHeight="30" Padding="9,3" FontSize="13" Background="{DynamicResource tint}" ToolTip.Tip="Открыть обновления">Обновления</Button>
+        </StackPanel>
       </Grid>
       <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="2">
         <Button x:Name="Home">Загрузки</Button>
@@ -112,10 +115,16 @@
           <Button x:Name="Reset">Сбросить настройки</Button>
         </StackPanel>
         <StackPanel x:Name="HelpPage" IsVisible="False" Spacing="9">
-          <Button x:Name="Updates">Проверить обновления</Button>
-          <TextBlock x:Name="UpdateInfo" Classes="sub"/>
+          <Border Classes="card">
+            <StackPanel Spacing="9">
+              <TextBlock Classes="heading" Text="Обновления"/>
+              <TextBlock x:Name="UpdateInfo" Classes="sub"/>
+              <Button x:Name="InstallFromHelp" IsVisible="False" FontWeight="SemiBold" Background="{DynamicResource tint}">Обновить</Button>
+              <Button x:Name="Updates">Проверить обновления</Button>
+            </StackPanel>
+          </Border>
           <Button x:Name="Manual">Инструкция на GitHub</Button>
-          <TextBlock Classes="sub" Text="Нажмите «Обновить» в уведомлении. PepeLoad дождётся завершения очереди и перезапустится. Крестик скрывает предложение до следующего запуска."/>
+          <TextBlock Classes="sub" Text="Нажмите «Обновить» в уведомлении. PepeLoad дождётся завершения очереди и перезапустится. Крестик скрывает только это предложение. Установить версию можно и здесь."/>
 <TextBlock FontSize="23" FontWeight="SemiBold" Text="Как скачать"/>
 <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,18,0,20" Text="Вставьте ссылку. Дождитесь проверки и нажмите «Скачать». По умолчанию сохраняется видео, звук или оригинал фото. В карусели можно выбрать отдельный файл.&#10;&#10;Форматы конвертации зависят от найденного материала. Ограничения сайта и права доступа могут скрывать часть публикации.&#10;&#10;История хранится на этом компьютере. Её очистка не удаляет файлы."/>
 <TextBlock FontSize="17" FontWeight="SemiBold" Text="Что и откуда скачать"/>

@@ -23,6 +23,7 @@ partial class App {
     bool installing,checking;
     record Release(string Version,string Url,long Size,string Hash);
     Release offered;
+    string dismissedVersion;
     readonly DispatcherTimer poll=new(){Interval=TimeSpan.FromHours(6)};
     CancellationTokenSource download;
     static string restart;
@@ -47,14 +48,19 @@ partial class App {
     void InitializeUpdates(){
         github.DefaultRequestHeaders.UserAgent.ParseAdd("PepeLoad/"+version);
         Get<TextBlock>("VersionText").Text="v"+version;
+        Btn("UpdateHub").Click+=async delegate{
+            Navigate("Help");
+            if(offered==null)await Updates(true);
+        };
+        Btn("InstallFromHelp").Click+=async delegate{await Install();};
         Btn("Updates").Click+=async delegate{await Updates(true);};
         Btn("Install").Click+=async delegate{await Install();};
         Btn("Dismiss").Click+=delegate{
             if(installing)download?.Cancel();
-            else{Get<Border>("Notice").IsVisible=false;poll.Stop();}
+            else{dismissedVersion=offered?.Version;Get<Border>("Notice").IsVisible=false;}
         };
         poll.Tick+=async delegate{await Updates(false);};
-        if(!testing)poll.Start();
+        window.Closed+=delegate{poll.Stop();};
     }
     static Release SelectRelease(string json){
         using var document=JsonDocument.Parse(json);
@@ -73,25 +79,58 @@ partial class App {
     }
     void Notice(string text){
         Get<TextBlock>("NoticeText").Text=text;
+        if(installing)Get<TextBlock>("UpdateInfo").Text=text;
         Get<Border>("Notice").IsVisible=true;
+    }
+    void ShowRelease(Release release,bool manual){
+        offered=release;
+        Btn("InstallFromHelp").IsVisible=release!=null;
+        Btn("UpdateHub").Content=release==null?"Обновления":"Есть обновление";
+        var info=Get<TextBlock>("UpdateInfo");
+        if(release==null){
+            info.Text=$"Установлена актуальная версия {version} · проверено в {DateTime.Now:HH:mm}";
+            Get<Border>("Notice").IsVisible=false;
+            return;
+        }
+        Btn("Install").IsVisible=true;
+        Btn("InstallFromHelp").Content="Обновить до "+release.Version;
+        info.Text=$"Доступна версия {release.Version} · {Math.Ceiling(release.Size/1048576d)} МБ";
+        if(manual||release.Version!=dismissedVersion)Notice(info.Text);
+    }
+    void CheckFailed(Exception error){
+        string reason=error switch{
+            OperationCanceledException=>"GitHub не ответил вовремя.",
+            HttpRequestException {StatusCode:System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests}=>"GitHub временно ограничил запросы.",
+            HttpRequestException=>"Нет связи с GitHub. Проверьте подключение.",
+            _=>"Не удалось подтвердить выпуск для этой системы."
+        };
+        Get<TextBlock>("UpdateInfo").Text=reason+" Повтор через 15 минут или по кнопке ниже.";
+        if(offered==null)Btn("UpdateHub").Content="Обновления · !";
+        poll.Interval=TimeSpan.FromMinutes(15);
     }
     async Task Updates(bool manual){
         if(checking||installing||closeRequested)return;
         checking=true;
-        var info=Get<TextBlock>("UpdateInfo");
-        if(manual)info.Text="Проверяю…";
+        poll.Stop();
+        Btn("Updates").IsEnabled=false;
+        Btn("Install").IsEnabled=Btn("InstallFromHelp").IsEnabled=false;
+        Get<TextBlock>("UpdateInfo").Text="Проверяю обновления…";
         try{
             using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(18));
-            var json=await github.GetStringAsync($"https://api.github.com/repos/{repo}/releases/latest",timeout.Token);
-            offered=SelectRelease(json);
-            if(offered==null){info.Text="Установлена актуальная версия";Get<Border>("Notice").IsVisible=false;}
-            else{
-                Btn("Install").IsVisible=true;
-                info.Text="Доступно обновление "+offered.Version;
-                Notice(info.Text+" · "+Math.Ceiling(offered.Size/1048576d)+" МБ");
-            }
-        }catch{if(manual)info.Text="Не удалось проверить выпуск для этой системы. Попробуйте позже.";}
-        finally{checking=false;}
+            using var request=new HttpRequestMessage(HttpMethod.Get,$"https://api.github.com/repos/{repo}/releases/latest");
+            request.Headers.CacheControl=new(){NoCache=true};
+            using var response=await github.SendAsync(request,timeout.Token);
+            response.EnsureSuccessStatusCode();
+            var json=await response.Content.ReadAsStringAsync(timeout.Token);
+            ShowRelease(SelectRelease(json),manual);
+            poll.Interval=TimeSpan.FromHours(6);
+        }catch(Exception error){CheckFailed(error);}
+        finally{
+            checking=false;
+            Btn("Updates").IsEnabled=true;
+            Btn("Install").IsEnabled=Btn("InstallFromHelp").IsEnabled=true;
+            if(!testing&&!closeRequested)poll.Start();
+        }
     }
     static string Unpack(string zip,string stage,Release release,CancellationToken token){
         using(var input=File.OpenRead(zip)){
@@ -121,6 +160,9 @@ partial class App {
         if(installing||offered==null||checking||confirming||closeRequested)return;
         var release=offered;
         installing=true;
+        Btn("Updates").IsEnabled=false;
+        Btn("InstallFromHelp").IsVisible=false;
+        Btn("UpdateHub").Content="Установка…";
         Btn("Install").IsVisible=false;
         ToolTip.SetTip(Btn("Dismiss"),"Отменить обновление");
         Btn("Start").IsEnabled=false;
@@ -131,7 +173,10 @@ partial class App {
         try{
             Directory.CreateDirectory(temp);
             Notice("Скачиваю обновление…");
-            using(var response=await github.GetAsync(release.Url,HttpCompletionOption.ResponseHeadersRead,token)){
+            using var headers=CancellationTokenSource.CreateLinkedTokenSource(token);
+            headers.CancelAfter(TimeSpan.FromSeconds(45));
+            using(var response=await github.GetAsync(release.Url,HttpCompletionOption.ResponseHeadersRead,headers.Token)){
+                headers.CancelAfter(Timeout.InfiniteTimeSpan);
                 response.EnsureSuccessStatusCode();
                 using var input=await response.Content.ReadAsStreamAsync(token);
                 await using var output=new FileStream(zip,FileMode.CreateNew,FileAccess.Write,FileShare.None,131072,true);
@@ -175,6 +220,9 @@ partial class App {
             await Dispatcher.UIThread.InvokeAsync(()=>{
                 Notice(token.IsCancellationRequested?"Обновление отменено":error is InvalidDataException?"Пакет не прошёл проверку":"Обновление не установлено. Проверьте сеть и место на диске.");
                 Btn("Install").IsVisible=true;
+                Btn("Updates").IsEnabled=true;
+                Btn("InstallFromHelp").IsVisible=true;
+                Btn("UpdateHub").Content="Есть обновление";
                 Btn("Start").IsEnabled=busy||Web(Link.Text??"");
                 installing=false;
                 ToolTip.SetTip(Btn("Dismiss"),"Закрыть");
@@ -259,10 +307,24 @@ partial class App {
         if(Combo("ThemeChoice").SelectedIndex!=3||((SolidColorBrush)window.Resources["bg"]).Color!=Parse(forest[0]))throw new Exception("Forest theme did not persist");
         Combo("ThemeChoice").SelectedIndex=previous;
         Navigate("History");Navigate("Help");Navigate("Home");
-        Notice("Доступно обновление 4.1.1");
+        var sample=new Release("4.2.0","",1048576,"");
+        ShowRelease(sample,false);
+        if(!Get<Border>("Notice").IsVisible)throw new Exception("Missing offer");
+        poll.Start();
         await Task.Delay(500);
         Btn("Dismiss").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         if(Get<Border>("Notice").IsVisible)throw new Exception("Notification still visible");
+        if(!poll.IsEnabled||!Btn("InstallFromHelp").IsVisible)throw new Exception("Dismiss disabled updates");
+        poll.Stop();
+        ShowRelease(sample,false);
+        if(Get<Border>("Notice").IsVisible)throw new Exception("Repeated notification");
+        ShowRelease(sample,true);
+        if(!Get<Border>("Notice").IsVisible)throw new Exception("Manual check hidden");
+        ShowRelease(sample with {Version="4.2.1"},false);
+        CheckFailed(new HttpRequestException());
+        if(poll.Interval!=TimeSpan.FromMinutes(15)||!Btn("InstallFromHelp").IsVisible)throw new Exception("Retry failed");
+        ShowRelease(null,false);
+        if(Btn("InstallFromHelp").IsVisible||Get<Border>("Notice").IsVisible)throw new Exception("Stale offer");
         window.Close();
     }
 }
