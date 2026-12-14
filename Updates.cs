@@ -238,8 +238,17 @@ partial class App {
         if(grid.Children.Count!=10)throw new Exception("Missing window icons");
         for(int index=0;index<grid.Children.Count;index++){
             ((Button)grid.Children[index]).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-            if(iconChoice!=index||window.Icon!=titleIcons[index])throw new Exception("Icon selection failed");
+            if(iconChoice!=index||window.Icon!=titleLoops[index][tick])throw new Exception("Icon selection failed");
+            if(loops[index].Distinct().Count()<2||previews[index].Source!=loops[index][tick])throw new Exception("Missing animation");
         }
+        var animate=Get<CheckBox>("AnimateIcons");
+        bool priorMotion=Flag("AnimateIcons");
+        animate.IsChecked=false;SyncAnimation();Save();Load(false);
+        if(Flag("AnimateIcons")||iconTimer.IsEnabled||tick!=0)throw new Exception("Animation toggle failed");
+        animate.IsChecked=true;SyncAnimation();
+        await Task.Delay(350);
+        if(tick==0||window.Icon!=titleLoops[iconChoice][tick])throw new Exception("Animation clock failed");
+        animate.IsChecked=priorMotion;SyncAnimation();Save();
         Load(false);
         if(iconChoice!=9)throw new Exception("Icon did not persist");
         SetIcon(previousIcon);

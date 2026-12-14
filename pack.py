@@ -66,8 +66,11 @@ resources.mkdir(exist_ok=True)
 for file in ["Инструкция.txt","Components.txt","deps.json"]:
     shutil.copyfile(file,resources/file)
 shutil.copytree("licenses",resources/"licenses")
+if system=="linux":
+    shutil.copyfile("Icons/05.png",resources/"PepeLoad.png")
 if mac:
-    info = dict(CFBundleIdentifier="com.allinex1337.pepeload",CFBundleExecutable="PepeLoad",CFBundlePackageType="APPL",CFBundleName="PepeLoad",CFBundleVersion=version,CFBundleShortVersionString=version,NSHighResolutionCapable=True)
+    shutil.copyfile("Icons/Frog.icns",resources/"Frog.icns")
+    info = dict(CFBundleIconFile="Frog.icns",CFBundleIdentifier="com.allinex1337.pepeload",CFBundleExecutable="PepeLoad",CFBundlePackageType="APPL",CFBundleName="PepeLoad",CFBundleVersion=version,CFBundleShortVersionString=version,NSHighResolutionCapable=True)
     (bundle/"Contents/Info.plist").write_bytes(plistlib.dumps(info))
     for file in list(tools.iterdir())+list(output.glob("*.dylib"))+[exe]:
         run("codesign","--force","--sign","-",str(file))

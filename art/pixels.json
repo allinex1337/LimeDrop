@@ -1,0 +1,285 @@
+[
+  {
+    "id": "Sprout",
+    "label": "Росток",
+    "colors": [
+      "edff87",
+      "c2f53c",
+      "70de32",
+      "27b76d",
+      "178376"
+    ],
+    "rows": [
+      "..........bbbbc.",
+      ".aaaa....bbbbcc.",
+      ".abbbb..bbbbccc.",
+      "..bbccc.bbbccc..",
+      "...cdddccccdd...",
+      ".....ddccdd.....",
+      "......abbc......",
+      "......abbc......",
+      ".aaabbabbcbbbcc.",
+      "..abbbbbbbbbcc..",
+      "...abbbbbbbcc...",
+      "....abbbbbcc....",
+      ".....abbbcc.....",
+      "......accd......",
+      ".......dd......."
+    ]
+  },
+  {
+    "id": "Meteor",
+    "label": "Метеор",
+    "colors": [
+      "fff5ac",
+      "ffd353",
+      "ff8b30",
+      "ff4854",
+      "d72169"
+    ],
+    "rows": [
+      ".............aa.",
+      ".........b..aa..",
+      "...........ab..b",
+      ".....c...aab..b.",
+      "........aabb.c..",
+      "..d...aabbccc..c",
+      ".....aabbccc....",
+      "...aaabbccc..dd.",
+      "..aabbbbcccddd..",
+      ".aabbccccdddd...",
+      ".aabccddddee....",
+      ".bbccdddde......",
+      ".bccdddde.......",
+      "..cdddee........",
+      "...eee.........."
+    ]
+  },
+  {
+    "id": "Glide",
+    "label": "Планер",
+    "colors": [
+      "ddfffa",
+      "59fff0",
+      "22cef5",
+      "3682fc",
+      "5144bc"
+    ],
+    "rows": [
+      ".............aaa",
+      "..........aaabaa",
+      ".......aaabbbba.",
+      "....aaabbbbcca..",
+      ".aaabbbbccccca..",
+      "abbbbccccdcca...",
+      ".ccccccddccca...",
+      "...ccdddccba....",
+      ".....edccbba....",
+      ".....eeccbba....",
+      ".....eeecbb.....",
+      ".....eed.cc.....",
+      ".....ed...c.....",
+      ".....d.........."
+    ]
+  },
+  {
+    "id": "Tape",
+    "label": "Кассета",
+    "colors": [
+      "ff93dd",
+      "b976ff",
+      "7845df",
+      "3a247d",
+      "221d46",
+      "52fff4",
+      "ffffff"
+    ],
+    "rows": [
+      "..aaaaaaaaaaaa..",
+      ".abbbbbbbbbbbbc.",
+      ".abdddddddddddc.",
+      ".abdeeeeeeeeedc.",
+      ".abde66eeee66dc.",
+      ".abd6766ee6766c.",
+      ".abde66eeee66dc.",
+      ".abdddddddddddc.",
+      ".abbbbbbbbbbbbc.",
+      ".abbbbccccbbbbc.",
+      ".abbbdeeeedbbbc.",
+      ".acbdde66eedbcc.",
+      "..ccddddddddcc.."
+    ]
+  },
+  {
+    "id": "Frog",
+    "label": "Лягушка",
+    "colors": [
+      "d5ff60",
+      "78e845",
+      "26ba68",
+      "147761",
+      "112c35",
+      "f9ffcf",
+      "ff9167"
+    ],
+    "rows": [
+      "..aaaa....aaaa..",
+      ".abbbba..abbbba.",
+      ".ab665baab665ba.",
+      ".ab655bbbb655ba.",
+      ".ab655bbbb655ba.",
+      "abbbbbbbbbbbbbba",
+      "ab777bb55bb777ba",
+      "abbb55555555bbba",
+      ".cbbbbbbbbbbbbc.",
+      "..cbbb6666bbbc..",
+      ".ccacc6666ccacc.",
+      ".cbbbc6666cbbbc.",
+      "..cccccccccccc..",
+      ".aaaac....caaaa."
+    ]
+  },
+  {
+    "id": "Prism",
+    "label": "Призма",
+    "colors": [
+      "cbfff9",
+      "5effdb",
+      "00bfd0",
+      "4790ff",
+      "6852f0",
+      "c074ff",
+      "ff8bea"
+    ],
+    "rows": [
+      ".......aa.......",
+      ".....aabbaa.....",
+      "...aabbbbbbaa...",
+      ".aabbbbbbbbbbaa.",
+      ".ccabbbbbbba776.",
+      ".ccccabbbba7766.",
+      ".cccccaa7766666.",
+      ".cccccdd6666666.",
+      ".cccccdd6666666.",
+      ".cccccdd6666555.",
+      ".ccccddd6655555.",
+      "...cdddd55555...",
+      ".....ddd555.....",
+      ".......d5......."
+    ]
+  },
+  {
+    "id": "Zap",
+    "label": "Разряд",
+    "colors": [
+      "ffffb6",
+      "fff04b",
+      "ffb51c",
+      "ff6937",
+      "eb277e"
+    ],
+    "rows": [
+      ".......aaaaaaa..",
+      "......aabbbbb...",
+      ".....aabbbbb....",
+      "....aabbbb......",
+      "...aabbbb.......",
+      "..aabbbb........",
+      ".aabbbbbbbbbbbb.",
+      ".abbbbbbbbbccc..",
+      "......bbbcccc...",
+      ".....bbbccc.....",
+      "....bbbccd......",
+      "....bbccd.......",
+      "...bccd.........",
+      "...cdd..........",
+      "..dd............",
+      ".e.............."
+    ]
+  },
+  {
+    "id": "Pulse",
+    "label": "Пульс",
+    "colors": [
+      "ffacca",
+      "ff5683",
+      "fc2954",
+      "c91d60",
+      "791a53",
+      "ffe8ed"
+    ],
+    "rows": [
+      "..aaaa....aaaa..",
+      ".abbbba..abbbba.",
+      "a66bbbbbbbbbbbba",
+      "a6bbbbb66bbbbbba",
+      "abbbbbb66bbbbbba",
+      "abbbb666666bbbba",
+      ".bbbbb6666bbbbc.",
+      ".bbbbbb66bbbbcc.",
+      "..cbbbbbbbbbcc..",
+      "...ccbbbbbccc...",
+      "....cccccccd....",
+      ".....ccccdd.....",
+      "......cddd......",
+      ".......dd......."
+    ]
+  },
+  {
+    "id": "Byte",
+    "label": "Байт",
+    "colors": [
+      "f2dcff",
+      "ca98ff",
+      "9361fb",
+      "693ad6",
+      "272055",
+      "55ffed",
+      "ffffff"
+    ],
+    "rows": [
+      "......aaaa......",
+      "....aabbbbaa....",
+      "...abbbbbbbba...",
+      "..abbbbbbbbbbc..",
+      "..abb777bb777c..",
+      "..abb765bb765c..",
+      "..abb755bb755c..",
+      "..abbbbbbcbbbc..",
+      "..abb66bbbb66c..",
+      "..abbbbbbbbbbc..",
+      "..abbbbbbbbbbc..",
+      "..abccbbccbbcc..",
+      "..acc.cc..cc.c..",
+      "..cc............"
+    ]
+  },
+  {
+    "id": "Fox",
+    "label": "Лис",
+    "colors": [
+      "ffcc62",
+      "ff8d34",
+      "ff5426",
+      "c23435",
+      "2b2138",
+      "ffecc2"
+    ],
+    "rows": [
+      ".aa..........aa.",
+      ".aba........aba.",
+      ".abbab....babba.",
+      ".abccbbbbbbccba.",
+      ".abcbbbbbbbbcba.",
+      ".abbbbaaaabbbba.",
+      "abbbbbbaabbbbbba",
+      "abbeebbbbbbeebba",
+      ".bbeebbbbbbeebb.",
+      ".66666bbbb66666.",
+      "..66666bb66666..",
+      "...666eeee666...",
+      ".....66ee66.....",
+      ".......66......."
+    ]
+  }
+]

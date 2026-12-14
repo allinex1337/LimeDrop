@@ -194,16 +194,42 @@ partial class App : Application {
     }
     static readonly string[] iconNames={"Росток","Метеор","Планер","Кассета","Лягушка","Призма","Разряд","Пульс","Байт","Лис"};
     int iconChoice;
-    readonly List<WindowIcon> titleIcons=new();
+    const int Frog=4;
+    readonly DispatcherTimer iconTimer=new(){Interval=TimeSpan.FromMilliseconds(100)};
+    readonly List<Image> previews=new();
+    readonly List<Avalonia.Media.Imaging.Bitmap[]> loops=new();
+    readonly List<WindowIcon[]> titleLoops=new();
+    int tick;
+    void DrawIcons(){
+        if(currentPage=="Settings")
+            for(int i=0;i<previews.Count;i++)previews[i].Source=loops[i][tick];
+        var next=titleLoops[iconChoice][tick];
+        if(window.Icon!=next)window.Icon=next;
+    }
+    void SyncAnimation(){
+        iconTimer.Stop();
+        if(!Flag("AnimateIcons"))tick=0;
+        DrawIcons();
+        if(window.IsVisible&&window.WindowState!=WindowState.Minimized&&Flag("AnimateIcons"))iconTimer.Start();
+    }
     void SetupIcons(){
         var grid=Get<Avalonia.Controls.Primitives.UniformGrid>("IconGrid");
+        using var reader=new BinaryReader(Avalonia.Platform.AssetLoader.Open(new Uri("avares://PepeLoad/Icons/loops.bin")));
         for(int index=0;index<iconNames.Length;index++){
             int choice=index;
             string number=(index+1).ToString("00");
-            using var stream=Avalonia.Platform.AssetLoader.Open(new Uri("avares://PepeLoad/Icons/"+number+".png"));
-            var pixel=new Avalonia.Media.Imaging.Bitmap(stream);
-            titleIcons.Add(new WindowIcon(pixel));
-            var image=new Image{Source=pixel,Width=32,Height=32};
+            int count=reader.ReadByte();
+            var order=reader.ReadBytes(32);
+            var frames=new Avalonia.Media.Imaging.Bitmap[count];
+            var titles=new WindowIcon[count];
+            for(int i=0;i<count;i++){
+                using var stream=new MemoryStream(reader.ReadBytes(reader.ReadUInt16()));
+                frames[i]=new Avalonia.Media.Imaging.Bitmap(stream);
+                titles[i]=new WindowIcon(frames[i]);
+            }
+            loops.Add(order.Select(i=>frames[i]).ToArray());
+            titleLoops.Add(order.Select(i=>titles[i]).ToArray());
+            var image=new Image{Source=frames[0],Width=32,Height=32};
             RenderOptions.SetBitmapInterpolationMode(image,Avalonia.Media.Imaging.BitmapInterpolationMode.None);
             var button=new Button{Content=image};
             button.Classes.Add("pixel");
@@ -212,11 +238,19 @@ partial class App : Application {
             ToolTip.SetTip(button,label);
             button.Click+=delegate{SetIcon(choice);Save();};
             grid.Children.Add(button);
+            previews.Add(image);
         }
+        iconTimer.Tick+=delegate{tick=(tick+1)%32;DrawIcons();};
+        window.Opened+=delegate{SyncAnimation();};
+        window.PropertyChanged+=(_,e)=>{
+            if(e.Property==Window.WindowStateProperty||e.Property==Visual.IsVisibleProperty)SyncAnimation();
+        };
+        window.Closed+=delegate{iconTimer.Stop();};
+        Get<CheckBox>("AnimateIcons").Click+=delegate{SyncAnimation();Save();};
     }
     void SetIcon(int choice){
         iconChoice=choice;
-        window.Icon=titleIcons[choice];
+        DrawIcons();
         Get<TextBlock>("IconLabel").Text="Значок окна · "+(choice+1).ToString("00")+" "+iconNames[choice];
         var buttons=Get<Avalonia.Controls.Primitives.UniformGrid>("IconGrid").Children;
         for(int index=0;index<buttons.Count;index++)buttons[index].Classes.Set("chosen",index==choice);
@@ -228,6 +262,7 @@ partial class App : Application {
     }
     void Navigate(string page){
         currentPage=page;
+        DrawIcons();
         for(int index=0;index<pages.Length;index++){
             bool active=navigation[index]==page;
             Get<StackPanel>(pages[index]).IsVisible=active;
@@ -276,7 +311,9 @@ partial class App : Application {
         Get<CheckBox>("ShowFolder").IsChecked=read(8,2)==1;
         Get<CheckBox>("AddID").IsChecked=read(9,2)==1;
         window.Topmost=read(10,2)==1;Get<CheckBox>("OnTop").IsChecked=window.Topmost;
-        SetIcon(read(11,iconNames.Length));
+        Get<CheckBox>("AnimateIcons").IsChecked=values.Length<=14||values[14]!="0";
+        SetIcon(values.Length>11&&int.TryParse(values[11],out var id)&&id>=0&&id<iconNames.Length?id:Frog);
+        SyncAnimation();
         SetFolder(values.Length>12?ResolveFolder(values[12]):defaultFolder);
         Combo("Parallel").SelectedIndex=values.Length>13?read(13,6):2;
         changing=false;Theme();ready=true;
@@ -286,7 +323,7 @@ partial class App : Application {
         try{
             int[] values={videoFormat,audioFormat,resolution,bitrate,Combo("ThemeChoice").SelectedIndex,Combo("ColorChoice").SelectedIndex,Combo("Speed").SelectedIndex,Combo("Encoder").SelectedIndex,Flag("ShowFolder")?1:0,Flag("AddID")?1:0,Flag("OnTop")?1:0,iconChoice};
             string savedFolder=folder==defaultFolder?"":Path.GetRelativePath(home,folder);
-            File.WriteAllText(config,string.Join("\r\n",values)+"\r\n"+savedFolder+"\r\n"+Combo("Parallel").SelectedIndex,Encoding.UTF8);
+            File.WriteAllText(config,string.Join("\r\n",values)+"\r\n"+savedFolder+"\r\n"+Combo("Parallel").SelectedIndex+"\r\n"+(Flag("AnimateIcons")?"1":"0"),Encoding.UTF8);
         }catch{Status("Не удалось сохранить настройки. Проверьте права на папку.");}
     }
     void Reveal(string file){

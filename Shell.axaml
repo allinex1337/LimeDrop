@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="PepeLoad.Shell"
-    Title="PepeLoad" Icon="/Icons/01.png" Width="514" Height="706" MinWidth="420" MinHeight="480" WindowStartupLocation="CenterScreen"
+    Title="PepeLoad" Icon="/Icons/05.png" Width="514" Height="706" MinWidth="420" MinHeight="480" WindowStartupLocation="CenterScreen"
     Background="{DynamicResource bg}" Foreground="{DynamicResource ink}">
   <Window.Styles>
     <Style Selector="Button">
@@ -97,6 +97,7 @@
             <Grid ColumnDefinitions="*,*" ColumnSpacing="10"><ComboBox x:Name="ThemeChoice"/><ComboBox Grid.Column="1" x:Name="ColorChoice"/></Grid>
             <TextBlock Classes="sub" x:Name="IconLabel" Margin="0,6,0,0"/>
             <UniformGrid x:Name="IconGrid" Columns="5" Rows="2" Margin="-3,-3,-3,0"/>
+            <CheckBox x:Name="AnimateIcons" Content="Анимация значков"/>
             <CheckBox x:Name="OnTop">Поверх других окон</CheckBox>
           </StackPanel></Border>
           <Border Classes="card"><StackPanel Spacing="9">
