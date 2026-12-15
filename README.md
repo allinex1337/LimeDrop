@@ -22,13 +22,13 @@
 
 **При переходе с 4.0.x** один раз скачайте новый ZIP. Закройте старое окно, распакуйте PepeLoad отдельно и скопируйте в новую папку свои Data и Downloads без изменения их структуры. Обновите ярлык. Дальнейшие выпуски доступны через «Справка → Проверить обновления».
 
-Откройте [последний выпуск](https://github.com/allinex1337/PepeLoad/releases/latest) и выберите ZIP по окончанию имени в разделе **Assets**. Среда .NET и инструменты обработки медиа входят в архив.
+Откройте [последний выпуск](https://github.com/allinex1337/PepeLoad/releases/latest) и выберите архив, имя которого начинается с **PepeLoad-**. Архивы **Core-** предназначены только для встроенного обновления и не запускаются отдельно. Среда .NET и инструменты обработки медиа входят в архив.
 
 | Система | Intel или AMD x64 | ARM64 | Запуск |
 | --- | --- | --- | --- |
-| Windows | win-x64.zip | win-arm64.zip | Распакуйте всю папку и откройте PepeLoad.exe. Ярлык можно переместить на рабочий стол. |
-| macOS | osx-x64.zip | osx-arm64.zip для Apple Silicon | Распакуйте в отдельную доступную для записи папку и откройте PepeLoad.app. |
-| Linux с X11 или XWayland | linux-x64.zip | linux-arm64.zip | Распакуйте через unzip и запустите ./PepeLoad/PepeLoad из терминала. |
+| Windows | [win-x64.zip](https://github.com/allinex1337/PepeLoad/releases/download/v4.2.0/PepeLoad-4.2.0-win-x64.zip) | [win-arm64.zip](https://github.com/allinex1337/PepeLoad/releases/download/v4.2.0/PepeLoad-4.2.0-win-arm64.zip) | Распакуйте всю папку и откройте PepeLoad.exe. Ярлык можно переместить на рабочий стол. |
+| macOS | [osx-x64.zip](https://github.com/allinex1337/PepeLoad/releases/download/v4.2.0/PepeLoad-4.2.0-osx-x64.zip) | [osx-arm64.zip](https://github.com/allinex1337/PepeLoad/releases/download/v4.2.0/PepeLoad-4.2.0-osx-arm64.zip) для Apple Silicon | Распакуйте в отдельную доступную для записи папку и откройте PepeLoad.app. |
+| Linux с X11 или XWayland | [linux-x64.zip](https://github.com/allinex1337/PepeLoad/releases/download/v4.2.0/PepeLoad-4.2.0-linux-x64.zip) | [linux-arm64.zip](https://github.com/allinex1337/PepeLoad/releases/download/v4.2.0/PepeLoad-4.2.0-linux-arm64.zip) | Распакуйте через unzip и запустите ./PepeLoad/PepeLoad из терминала. |
 
 Извлеките всё содержимое ZIP, включая папку bin и библиотеки. Запускайте программу из распакованной папки с доступом на запись. Сборки без коммерческой подписи издателя и нотариального заверения Apple. Система может запросить подтверждение или заблокировать первый запуск. На Linux нужны системные библиотеки графического окружения.
 
