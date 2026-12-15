@@ -191,6 +191,7 @@ partial class App : Application {
         Btn("Reset").Click+=delegate{Load(true);ConfigureQueue();Save();if(items.Count>0)Options();};
         ConfigureQueue();
         Navigate("Home");
+        if(!testing)RestoreQueue();
     }
     static readonly string[] iconNames={"Росток","Метеор","Планер","Кассета","Лягушка","Призма","Разряд","Пульс","Байт","Лис"};
     int iconChoice;
@@ -316,6 +317,8 @@ partial class App : Application {
         SyncAnimation();
         SetFolder(values.Length>12?ResolveFolder(values[12]):defaultFolder);
         Combo("Parallel").SelectedIndex=values.Length>13?read(13,6):2;
+        Combo("Performance").SelectedIndex=read(15,5);
+        Combo("Fragments").SelectedIndex=values.Length>16?read(16,8):2;
         changing=false;Theme();ready=true;
     }
     void Save(){
@@ -323,7 +326,7 @@ partial class App : Application {
         try{
             int[] values={videoFormat,audioFormat,resolution,bitrate,Combo("ThemeChoice").SelectedIndex,Combo("ColorChoice").SelectedIndex,Combo("Speed").SelectedIndex,Combo("Encoder").SelectedIndex,Flag("ShowFolder")?1:0,Flag("AddID")?1:0,Flag("OnTop")?1:0,iconChoice};
             string savedFolder=folder==defaultFolder?"":Path.GetRelativePath(home,folder);
-            File.WriteAllText(config,string.Join("\r\n",values)+"\r\n"+savedFolder+"\r\n"+Combo("Parallel").SelectedIndex+"\r\n"+(Flag("AnimateIcons")?"1":"0"),Encoding.UTF8);
+            File.WriteAllText(config,string.Join("\r\n",values)+"\r\n"+savedFolder+"\r\n"+Combo("Parallel").SelectedIndex+"\r\n"+(Flag("AnimateIcons")?"1":"0")+"\r\n"+Combo("Performance").SelectedIndex+"\r\n"+Combo("Fragments").SelectedIndex,Encoding.UTF8);
         }catch{Status("Не удалось сохранить настройки. Проверьте права на папку.");}
     }
     void Reveal(string file){
@@ -336,10 +339,10 @@ partial class App : Application {
         }catch{Status("Не удалось открыть папку.");}
     }
     static string Quote(string value){return "\""+value.Replace("\"","")+"\"";}
-    string Run(string name,string arguments,string directory,Action<string> receive,Transfer task=null,int timeoutMs=0){
+    string Run(string name,string arguments,string directory,Action<string> receive,Transfer task=null,int timeoutMs=0,int rate=-1){
         var token=task==null?cancellation.Token:task.Cancel.Token;
         var error=new StringBuilder();
-        var info=new ProcessStartInfo(Path.Combine(bin,name+extension),arguments){
+        var info=new ProcessStartInfo(ToolPath(name),arguments){
             WorkingDirectory=directory,UseShellExecute=false,CreateNoWindow=true,
             RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8
         };
@@ -355,12 +358,27 @@ partial class App : Application {
         info.EnvironmentVariables["PYTHONDONTWRITEBYTECODE"]="1";
         info.EnvironmentVariables["PATH"]=bin+Path.PathSeparator+Environment.GetEnvironmentVariable("PATH");
         using(var process=new Process{StartInfo=info}){
-            process.OutputDataReceived+=(sender,evt)=>{if(evt.Data!=null)receive(evt.Data);};
+            long last=Environment.TickCount64;
+            process.OutputDataReceived+=(sender,evt)=>{if(evt.Data!=null){System.Threading.Interlocked.Exchange(ref last,Environment.TickCount64);receive(evt.Data);}};
             process.ErrorDataReceived+=(sender,evt)=>{if(evt.Data!=null && error.Length<16000)error.AppendLine(evt.Data);};
             if(task==null?cancelled:task.Cancel.IsCancellationRequested)throw new OperationCanceledException();
             process.Start();
+            if(performance is 1 or 3)try{process.PriorityClass=ProcessPriorityClass.BelowNormal;}catch{}
             using var registration=token.Register(()=>{try{process.Kill(true);}catch{}});
             process.BeginOutputReadLine();process.BeginErrorReadLine();
+            if(timeoutMs==0&&name is "yt-dlp" or "gallery-dl" or "ffmpeg" or "ffprobe"){
+                long changed=0;
+                while(!process.WaitForExit(600)){
+                    long now=Environment.TickCount64;
+                    bool stalled=now-System.Threading.Interlocked.Read(ref last)>(name=="ffmpeg"?600000:task==null?90000:180000);
+                    if(rate>=0&&rate!=Share()){if(changed==0)changed=now;}else changed=0;
+                    bool adjust=changed!=0&&now-changed>8000&&task.Percent is >0 and <85&&Directory.EnumerateFiles(directory,"*.part").Any()&&!Directory.EnumerateFiles(directory,"*.ytdl").Any();
+                    if(!stalled&&!adjust)continue;
+                    try{process.Kill(true);}catch(InvalidOperationException){}
+                    process.WaitForExit();token.ThrowIfCancellationRequested();
+                    return stalled?"Download timed out":"rebalance";
+                }
+            }
             if(timeoutMs>0&&!process.WaitForExit(timeoutMs)){
                 try{process.Kill(true);}catch(InvalidOperationException){}
                 process.WaitForExit();

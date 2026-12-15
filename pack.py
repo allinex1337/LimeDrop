@@ -88,6 +88,17 @@ with zipfile.ZipFile(f"PepeLoad-{version}-{rid}.zip","w",zipfile.ZIP_DEFLATED,co
     for file in bundle.rglob("*"):
         if file.is_file():
             archive.write(file,file.relative_to("package").as_posix())
+# A core update reuses the bulky, unchanged binaries only after hash checks.
+shared = [tools/(name+suffix) for name in ("ffmpeg","ffprobe","deno")]
+with zipfile.ZipFile(f"Core-{rid}.zip","w",zipfile.ZIP_DEFLATED,compresslevel=5) as archive:
+    for file in bundle.rglob("*"):
+        if file.is_file() and file not in shared:
+            archive.write(file,file.relative_to("package").as_posix())
+    hashes = [hashlib.sha256(file.read_bytes()).hexdigest() for file in shared]
+    archive.writestr((tools/"reuse.json").relative_to("package").as_posix(),json.dumps(hashes))
+with zipfile.ZipFile(f"Tools-{rid}.zip","w",zipfile.ZIP_DEFLATED,compresslevel=5) as archive:
+    for name in ("yt-dlp","gallery-dl"):
+        archive.write(tools/(name+suffix),name+suffix)
 testdir = Path("Проверка ZIP")
 serverdir = Path("fixture")
 serverdir.mkdir()
@@ -97,7 +108,23 @@ with zipfile.ZipFile(f"PepeLoad-{version}-{rid}.zip") as archive:
         path = Path(archive.extract(entry,testdir))
         if not windows:
             path.chmod((entry.external_attr >> 16) & 0o777)
-handler = functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(serverdir))
+class Fixture(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path!="/resume.pdf":
+            return super().do_GET()
+        data=bytes(i%251 for i in range(262144))
+        resume=self.headers.get("Range")=="bytes=65536-" and self.headers.get("If-Range")=='"stable"'
+        self.send_response(206 if resume else 200)
+        self.send_header("Content-Type","application/pdf")
+        self.send_header("ETag",'"stable"')
+        if resume:
+            self.send_header("Content-Range","bytes 65536-262143/262144")
+        self.send_header("Content-Length",str(len(data)-(65536 if resume else 0)))
+        self.end_headers()
+        self.wfile.write(data[65536:] if resume else data[:65536])
+        self.close_connection=True
+handler = functools.partial(Fixture,directory=str(serverdir))
+
 with http.server.ThreadingHTTPServer(("127.0.0.1",0),handler) as server:
     threading.Thread(target=server.serve_forever,daemon=True).start()
     env = dict(os.environ,PEPELOAD_TEST_PORT=str(server.server_port))
@@ -110,3 +137,4 @@ with http.server.ThreadingHTTPServer(("127.0.0.1",0),handler) as server:
     base = testdir / ("PepeLoad Files" if mac else "PepeLoad")
     assert (base/"Data/history.json").is_file()
     assert any((base/"Downloads").glob("*.mp4"))
+    assert (base/"Downloads/resume.pdf").read_bytes()==bytes(i%251 for i in range(262144))

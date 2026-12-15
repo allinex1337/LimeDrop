@@ -18,6 +18,11 @@ partial class App {
     readonly Dictionary<string,List<Engine>> rankings=new();
 
     static IEnumerable<Engine> Hardware(){
+        foreach(var engine in Devices())yield return engine;
+        foreach(var engine in Devices())if(!engine.Upload)
+            yield return engine with{Name=engine.Name+" + HW decode",Device="-hwaccel auto "+engine.Device};
+    }
+    static IEnumerable<Engine> Devices(){
         if(OperatingSystem.IsMacOS()){
             yield return new("Apple VideoToolbox","h264_videotoolbox -allow_sw 0 -q:v 65");
             yield break;
@@ -41,6 +46,16 @@ partial class App {
     List<Engine> Rank(string source,string directory,Transfer task,int threads,string profile,double duration){
         if(task.CpuOnly)return new(){software};
         if(rankings.TryGetValue(profile,out var existing))return existing;
+        string key=profile+"|"+performance+"|"+Environment.ProcessorCount+"|"+Environment.OSVersion+"|"+new FileInfo(Path.Combine(bin,"ffmpeg"+extension)).Length;
+        string file=Path.Combine(root,"encoders.json");
+        if(!testing&&profile!="")try{
+            var saved=JsonSerializer.Deserialize<string[]>(File.ReadAllText(file));
+            if(saved[0]==key&&DateTime.UtcNow-File.GetLastWriteTimeUtc(file)<TimeSpan.FromDays(7)){
+                var candidates=Hardware().Append(software).ToList();
+                var ranked=saved.Skip(1).Select(name=>candidates.FirstOrDefault(e=>e.Name==name)).Where(e=>e!=null).Distinct().ToList();
+                if(ranked.Contains(software))return rankings[profile]=ranked;
+            }
+        }catch{}
         var times=new List<(Engine encoder,double seconds)>();
         var timer=Stopwatch.StartNew();
         foreach(var engine in Hardware().Append(software)){
@@ -55,7 +70,10 @@ partial class App {
         }
         var order=times.OrderBy(pair=>pair.seconds).Select(pair=>pair.encoder).ToList();
         if(!order.Contains(software))order.Add(software);
-        if(profile!=""&&duration>=2)rankings[profile]=order;
+        if(profile!=""&&duration>=2){
+            rankings[profile]=order;
+            if(!testing)try{File.WriteAllText(file,JsonSerializer.Serialize(order.Select(e=>e.Name).Prepend(key).ToArray()));}catch{}
+        }
         return order;
     }
 
@@ -83,7 +101,7 @@ partial class App {
             },task);
             if(failure==null&&encoded&&File.Exists(result)&&new FileInfo(result).Length>0)return null;
             failure??="Empty output";
-            if(!engine.Cpu)order.Remove(engine);
+            if(!engine.Cpu){order.Remove(engine);if(!testing)try{File.Delete(Path.Combine(root,"encoders.json"));}catch{}}
         }
         return failure;
     }

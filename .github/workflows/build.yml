@@ -3,6 +3,11 @@ on:
   push:
     branches: [desktop-v4]
   workflow_dispatch:
+    inputs:
+      tools_only:
+        description: Prepare an independent tools update
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -36,7 +41,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.rid }}
-          path: PepeLoad-*.zip
+          path: |
+            PepeLoad-*.zip
+            Core-*.zip
+            Tools-*.zip
           compression-level: 0
           retention-days: 5
           if-no-files-found: error
@@ -52,10 +60,15 @@ jobs:
       - name: Prepare draft
         shell: bash
         env:
+          TOOLS_ONLY: ${{ inputs.tools_only }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           files=(PepeLoad-*.zip)
           test "${#files[@]}" = 6
           version=$(echo "${files[0]}" | cut -d- -f2)
-          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "PepeLoad $version" --notes "Windows · macOS · Linux" "${files[@]}"
+          if [[ "$TOOLS_ONLY" == true ]]; then
+            gh release create "tools-v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease --title "Tools $version" --notes "yt-dlp · gallery-dl" Tools-*.zip
+            exit 0
+          fi
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "PepeLoad $version" --notes "Windows · macOS · Linux" "${files[@]}" Core-*.zip

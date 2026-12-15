@@ -105,7 +105,10 @@
           </StackPanel></Border>
           <Border Classes="card"><StackPanel Spacing="9">
             <TextBlock Classes="heading" Text="Загрузка"/>
-            <TextBlock Classes="sub" Text="Одновременно"/><ComboBox x:Name="Parallel"/>
+            <TextBlock Classes="sub" Text="Производительность"/>
+            <ComboBox x:Name="Performance"/>
+            <ComboBox x:Name="Fragments" ToolTip.Tip="Потоки для фрагментов одного видео"/>
+            <TextBlock x:Name="ConcurrentLabel" Classes="sub" Text="Одновременно"/><ComboBox x:Name="Parallel"/>
             <TextBlock Classes="sub" Text="Общий лимит скорости"/><ComboBox x:Name="Speed"/>
             <TextBlock Classes="sub" Text="Конвертация видео"/><ComboBox x:Name="Encoder"/>
             <TextBlock Classes="sub" Text="MP4 и MOV для монтажа · H.264 + AAC. Авто сравнивает доступные кодировщики. Приоритет GPU оставляет CPU в резерве."/>
@@ -123,6 +126,8 @@
               <Button x:Name="Updates">Проверить обновления</Button>
             </StackPanel>
           </Border>
+          <Button x:Name="UpdateTools">Проверить и обновить инструменты</Button>
+          <TextBlock Classes="sub" x:Name="ToolInfo" Text="yt-dlp и gallery-dl · отдельно от программы"/>
           <Button x:Name="Manual">Инструкция на GitHub</Button>
           <TextBlock Classes="sub" Text="Нажмите «Обновить» в уведомлении. PepeLoad дождётся завершения очереди и перезапустится. Крестик скрывает только это предложение. Установить версию можно и здесь."/>
 <TextBlock FontSize="23" FontWeight="SemiBold" Text="Как скачать"/>

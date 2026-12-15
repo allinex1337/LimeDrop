@@ -21,7 +21,7 @@ partial class App {
     static readonly HttpClient github=new(){Timeout=TimeSpan.FromMinutes(45)};
     static readonly bool testing=Environment.GetCommandLineArgs().Contains("--smoke");
     bool installing,checking;
-    record Release(string Version,string Url,long Size,string Hash);
+    record Release(string Version,string Url,long Size,string Hash,Release Core=null);
     Release offered;
     string dismissedVersion;
     readonly DispatcherTimer poll=new(){Interval=TimeSpan.FromHours(6)};
@@ -48,6 +48,7 @@ partial class App {
     void InitializeUpdates(){
         github.DefaultRequestHeaders.UserAgent.ParseAdd("PepeLoad/"+version);
         Get<TextBlock>("VersionText").Text="v"+version;
+        Btn("UpdateTools").Click+=async delegate{await UpdateTools();};
         Btn("UpdateHub").Click+=async delegate{
             Navigate("Help");
             if(offered==null)await Updates(true);
@@ -68,14 +69,8 @@ partial class App {
         string tag=release.GetProperty("tag_name").GetString();
         if(release.GetProperty("draft").GetBoolean()||release.GetProperty("prerelease").GetBoolean()||!tag.StartsWith("v")||!Valid(tag[1..])||Version.Parse(tag[1..])<=Version.Parse(version))return null;
         string filename=$"PepeLoad-{tag[1..]}-{rid}.zip";
-        string url=$"https://github.com/{repo}/releases/download/{tag}/{filename}";
-        foreach(var asset in release.GetProperty("assets").EnumerateArray()){
-            if(asset.GetProperty("name").GetString()!=filename||asset.GetProperty("browser_download_url").GetString()!=url||asset.GetProperty("state").GetString()!="uploaded")continue;
-            string digest=asset.GetProperty("digest").GetString();
-            long size=asset.GetProperty("size").GetInt64();
-            if(size>0&&size<1200000000&&Regex.IsMatch(digest??"","^sha256:[a-f0-9]{64}$"))return new(tag[1..],url,size,digest[7..]);
-        }
-        throw new InvalidDataException();
+        var full=Asset(release,tag,filename)??throw new InvalidDataException();
+        return full with{Core=Asset(release,tag,$"Core-{rid}.zip")};
     }
     void Notice(string text){
         Get<TextBlock>("NoticeText").Text=text;
@@ -94,7 +89,7 @@ partial class App {
         }
         Btn("Install").IsVisible=true;
         Btn("InstallFromHelp").Content="Обновить до "+release.Version;
-        info.Text=$"Доступна версия {release.Version} · {Math.Ceiling(release.Size/1048576d)} МБ";
+        info.Text=$"Доступна версия {release.Version} · {Math.Ceiling((release.Core??release).Size/1048576d)} МБ";
         if(manual||release.Version!=dismissedVersion)Notice(info.Text);
     }
     void CheckFailed(Exception error){
@@ -113,7 +108,7 @@ partial class App {
         checking=true;
         poll.Stop();
         Btn("Updates").IsEnabled=false;
-        Btn("Install").IsEnabled=Btn("InstallFromHelp").IsEnabled=false;
+        Btn("UpdateTools").IsEnabled=Btn("Install").IsEnabled=Btn("InstallFromHelp").IsEnabled=false;
         Get<TextBlock>("UpdateInfo").Text="Проверяю обновления…";
         try{
             using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(18));
@@ -128,11 +123,11 @@ partial class App {
         finally{
             checking=false;
             Btn("Updates").IsEnabled=true;
-            Btn("Install").IsEnabled=Btn("InstallFromHelp").IsEnabled=true;
+            Btn("UpdateTools").IsEnabled=Btn("Install").IsEnabled=Btn("InstallFromHelp").IsEnabled=true;
             if(!testing&&!closeRequested)poll.Start();
         }
     }
-    static string Unpack(string zip,string stage,Release release,CancellationToken token){
+    static string Unpack(string zip,string stage,Release release,CancellationToken token,bool reuse=false){
         using(var input=File.OpenRead(zip)){
             if(input.Length!=release.Size||!Convert.ToHexString(SHA256.HashData(input)).Equals(release.Hash,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
         }
@@ -150,29 +145,14 @@ partial class App {
             entry.ExtractToFile(path);
         }
         string target=Path.Combine(stage,relative);
+        if(reuse)ReuseTools(target,token);
         foreach(string path in tools.Select(tool=>Path.Combine(Path.GetDirectoryName(target),"bin",tool+extension)).Append(target)){
             if(!File.Exists(path))throw new InvalidDataException();
             if(!OperatingSystem.IsWindows())File.SetUnixFileMode(path,UnixFileMode.UserRead|UnixFileMode.UserExecute|UnixFileMode.UserWrite|UnixFileMode.GroupRead|UnixFileMode.GroupExecute|UnixFileMode.OtherRead|UnixFileMode.OtherExecute);
         }
         return target;
     }
-    async Task Install(){
-        if(installing||offered==null||checking||confirming||closeRequested)return;
-        var release=offered;
-        installing=true;
-        Btn("Updates").IsEnabled=false;
-        Btn("InstallFromHelp").IsVisible=false;
-        Btn("UpdateHub").Content="Установка…";
-        Btn("Install").IsVisible=false;
-        ToolTip.SetTip(Btn("Dismiss"),"Отменить обновление");
-        Btn("Start").IsEnabled=false;
-        download=new CancellationTokenSource();
-        var token=download.Token;
-        string temp=Path.Combine(store,"stage-"+Guid.NewGuid().ToString("N"));
-        string zip=temp+".zip";
-        try{
-            Directory.CreateDirectory(temp);
-            Notice("Скачиваю обновление…");
+    async Task FetchPackage(Release release,string zip,CancellationToken token,string title){
             using var headers=CancellationTokenSource.CreateLinkedTokenSource(token);
             headers.CancelAfter(TimeSpan.FromSeconds(45));
             using(var response=await github.GetAsync(release.Url,HttpCompletionOption.ResponseHeadersRead,headers.Token)){
@@ -190,11 +170,30 @@ partial class App {
                     if(output.Position+count>release.Size)throw new InvalidDataException();
                     await output.WriteAsync(buffer.AsMemory(0,count),token);
                     int next=(int)(output.Position*100/release.Size);
-                    if(next!=percent){percent=next;Notice("Обновление · "+next+"%");}
+                    if(next!=percent){percent=next;Notice(title+" · "+next+"%");}
                 }
             }
-            await Dispatcher.UIThread.InvokeAsync(()=>Notice("Проверяю обновление…"));
-            string target=await Task.Run(()=>Unpack(zip,temp,release,token),token);
+        if(new FileInfo(zip).Length!=release.Size)throw new InvalidDataException();
+    }
+    async Task Install(){
+        if(installing||offered==null||checking||confirming||closeRequested)return;
+        var release=offered;
+        installing=true;
+        Btn("Updates").IsEnabled=false;
+        Btn("InstallFromHelp").IsVisible=false;
+        Btn("UpdateTools").IsEnabled=false;
+        Btn("UpdateHub").Content="Установка…";
+        Btn("Install").IsVisible=false;
+        ToolTip.SetTip(Btn("Dismiss"),"Отменить обновление");
+        Btn("Start").IsEnabled=false;
+        download=new CancellationTokenSource();
+        var token=download.Token;
+        string temp=Path.Combine(store,"stage-"+Guid.NewGuid().ToString("N"));
+        string zip=temp+".zip";
+        try{
+            Directory.CreateDirectory(temp);
+            Notice("Скачиваю обновление…");
+            string target=await Stage(release,temp,zip,token);
             using(var test=Process.Start(new ProcessStartInfo(target){ArgumentList={"--verify"},CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(target),RedirectStandardOutput=true})){
                 using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(40));
@@ -204,9 +203,9 @@ partial class App {
             }
             await Dispatcher.UIThread.InvokeAsync(async ()=>{
                 Notice("Жду завершения загрузок…");
-                while(busy||transfers.Any(entry=>!entry.Done))await Task.Delay(350,token);
+                while(busy||transfers.Any(entry=>!entry.Done&&!entry.Paused))await Task.Delay(350,token);
                 timer.Stop();
-                await historySave;
+                await Task.WhenAll(historySave,journal);
                 token.ThrowIfCancellationRequested();
                 string final=Path.Combine(store,release.Version);
                 if(Directory.Exists(final))Directory.Move(final,temp+".previous");
@@ -222,6 +221,7 @@ partial class App {
                 Btn("Install").IsVisible=true;
                 Btn("Updates").IsEnabled=true;
                 Btn("InstallFromHelp").IsVisible=true;
+                Btn("UpdateTools").IsEnabled=true;
                 Btn("UpdateHub").Content="Есть обновление";
                 Btn("Start").IsEnabled=busy||Web(Link.Text??"");
                 installing=false;
@@ -248,11 +248,11 @@ partial class App {
                     writer.Write("test");
                 }
             }
-            Release Example()=>new("4.2.0","",new FileInfo(zip).Length,Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip))).ToLowerInvariant());
-            string name=$"PepeLoad-4.2.0-{rid}.zip";
-            var data=JsonSerializer.Serialize(new{tag_name="v4.2.0",draft=false,prerelease=false,assets=new[]{new{name,state="uploaded",browser_download_url=$"https://github.com/{repo}/releases/download/v4.2.0/{name}",size=Example().Size,digest="sha256:"+Example().Hash}}});
+            Release Example()=>new("4.3.0","",new FileInfo(zip).Length,Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip))).ToLowerInvariant());
+            string name=$"PepeLoad-4.3.0-{rid}.zip";
+            var data=JsonSerializer.Serialize(new{tag_name="v4.3.0",draft=false,prerelease=false,assets=new[]{new{name,state="uploaded",browser_download_url=$"https://github.com/{repo}/releases/download/v4.3.0/{name}",size=Example().Size,digest="sha256:"+Example().Hash}}});
             var accepted=SelectRelease(data)??throw new Exception("Release missing");
-            if(SelectRelease(data.Replace("v4.2.0","v3.0.0"))!=null)throw new Exception("Downgrade");
+            if(SelectRelease(data.Replace("v4.3.0","v3.0.0"))!=null)throw new Exception("Downgrade");
             var stage=Path.Combine(temp,"stage");
             Unpack(zip,stage,accepted,CancellationToken.None);
             void Reject(Release info){
@@ -265,8 +265,33 @@ partial class App {
             Reject(Example());
         }finally{Directory.Delete(temp,true);}
     }
+    async Task TestRecovery(int port){
+        string url="http://127.0.0.1:"+port+"/resume.pdf";
+        var first=new Transfer{Source=Direct(new Uri(url),"resume","pdf"),Format=new Choice("Original","original","pdf"),Quality="",Folder=defaultFolder};
+        transfers.Add(first);SavePending();await journal;
+        transfers.Remove(first);first.Cancel.Dispose();
+        RestoreQueue();
+        var restored=transfers.Single(t=>t.Key==first.Key);
+        if(!restored.Paused||restored.Format.Ext!="pdf"||restored.Folder!=defaultFolder)throw new Exception("Recovery failed");
+        Resume(restored);
+        while(restored.Running)await Task.Delay(50);
+        await journal;
+        if(!restored.Done||restored.Target==null||File.Exists(pendingPath))throw new Exception("Resume failed "+restored.Info.Text);
+        byte[] bytes=File.ReadAllBytes(restored.Target);
+        if(bytes.Length!=262144||bytes.Where((b,i)=>b!=(byte)(i%251)).Any())throw new Exception("Incorrect resumed content");
+        Console.WriteLine("Recovered queue and exact bytes after interrupted connection");
+    }
+
     async Task Smoke(){
         CheckPackages();
+        int savedMode=Combo("Performance").SelectedIndex;
+        for(int i=0;i<5;i++){
+            Combo("Performance").SelectedIndex=i;
+            if(performance!=i||FragmentCount<1||CpuThreads<1||DownloadSlots<1)throw new Exception("Invalid profile");
+        }
+        Combo("Performance").SelectedIndex=savedMode;
+        Load(false);
+        if(performance!=savedMode)throw new Exception("Profile did not persist");
         if(CanonicalLink("https://youtu.be/abcdefghijk?si=test")!="https://www.youtube.com/watch?v=abcdefghijk")throw new Exception("Short URL");
         if(int.TryParse(Environment.GetEnvironmentVariable("PEPELOAD_TEST_PORT"),out int port)){
             await Task.Run(()=>TestEncoders(Path.Combine(home,"fixture.mp4")));
@@ -275,10 +300,12 @@ partial class App {
             while(busy)await Task.Delay(100);
             if(items.Count!=1)throw new Exception(Get<TextBlock>("Summary").Text);
             EnqueueSelection();
-            while(transfers.Any(entry=>!entry.Done))await Task.Delay(100);
+            while(transfers.Any(entry=>!entry.Done&&!entry.Paused))await Task.Delay(100);
+            if(transfers.Any(t=>t.Paused))throw new Exception(transfers.First(t=>t.Paused).Info.Text);
             await historySave;
             var saved=transfers.Single().Target;
             if(!File.Exists(saved)||Path.GetDirectoryName(saved)!=defaultFolder||!File.Exists(historyFile))throw new Exception("Portable download failed");
+            await TestRecovery(port);
         }
         Navigate("Settings");
         int previousIcon=iconChoice;
@@ -307,7 +334,7 @@ partial class App {
         if(Combo("ThemeChoice").SelectedIndex!=3||((SolidColorBrush)window.Resources["bg"]).Color!=Parse(forest[0]))throw new Exception("Forest theme did not persist");
         Combo("ThemeChoice").SelectedIndex=previous;
         Navigate("History");Navigate("Help");Navigate("Home");
-        var sample=new Release("4.2.0","",1048576,"");
+        var sample=new Release("4.3.0","",1048576,"");
         ShowRelease(sample,false);
         if(!Get<Border>("Notice").IsVisible)throw new Exception("Missing offer");
         poll.Start();
@@ -320,7 +347,7 @@ partial class App {
         if(Get<Border>("Notice").IsVisible)throw new Exception("Repeated notification");
         ShowRelease(sample,true);
         if(!Get<Border>("Notice").IsVisible)throw new Exception("Manual check hidden");
-        ShowRelease(sample with {Version="4.2.1"},false);
+        ShowRelease(sample with {Version="4.3.1"},false);
         CheckFailed(new HttpRequestException());
         if(poll.Interval!=TimeSpan.FromMinutes(15)||!Btn("InstallFromHelp").IsVisible)throw new Exception("Retry failed");
         ShowRelease(null,false);

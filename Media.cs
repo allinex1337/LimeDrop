@@ -57,6 +57,32 @@ partial class App {
         using var doc=JsonDocument.Parse(text,new JsonDocumentOptions{MaxDepth=200});
         return Decode(doc.RootElement);
     }
+    // Keep only the format and caption metadata used by the picker.
+    static Map ReadMedia(string data){
+        using var doc=JsonDocument.Parse(data,new JsonDocumentOptions{MaxDepth=200});
+        Map Project(JsonElement row){
+            var result=new Map();
+            if(row.ValueKind!=JsonValueKind.Object)return result;
+            foreach(var pair in row.EnumerateObject()){
+                var value=pair.Value;
+                switch(pair.Name){
+                    case "title":case "id":case "ext":case "thumbnail":case "extractor":case "is_live":case "_has_drm":
+                    case "url":case "vcodec":case "acodec":case "height":case "has_drm":
+                        result[pair.Name]=Decode(value);break;
+                    case "formats":case "entries":case "thumbnails":
+                        if(value.ValueKind==JsonValueKind.Array)result[pair.Name]=value.EnumerateArray().Select(Project).ToArray();break;
+                    case "subtitles":case "automatic_captions":
+                        if(value.ValueKind!=JsonValueKind.Object)break;
+                        var langs=new Map();
+                        foreach(var lang in value.EnumerateObject())if(lang.Value.ValueKind==JsonValueKind.Array)
+                            langs[lang.Name]=lang.Value.EnumerateArray().Where(a=>a.ValueKind==JsonValueKind.Object&&a.TryGetProperty("ext",out _)).Select(a=>new Map{{"ext",a.GetProperty("ext").ToString()}}).ToArray();
+                        result[pair.Name]=langs;break;
+                }
+            }
+            return result;
+        }
+        return Project(doc.RootElement);
+    }
     static Map Dict(object obj){return obj as Map??new Map();}
     static object Value(Map data,string key){object result;return data.TryGetValue(key,out result)?result:null;}
     static string Str(Map data,string key){return Convert.ToString(Value(data,key))??"";}
@@ -164,7 +190,7 @@ partial class App {
         int request=generation;
         try{
             Begin(true);
-            var result=await Task.Run(()=>Inspect(new Uri(url)));
+            var result=await Task.Run(()=>CachedInspect(new Uri(url)));
             if(request!=generation||cancelled)throw new OperationCanceledException();
             if(result.Count==0)throw new Exception("Публичных файлов не найдено.");
             items=result;
@@ -277,7 +303,7 @@ partial class App {
             data=Output("yt-dlp",Yt(url)+"--skip-download --ignore-no-formats-error --dump-single-json --no-warnings -- "+Quote(url),out error);
         }
         if(string.IsNullOrWhiteSpace(data)||data.Trim()=="null")throw new Exception(insta?"Instagram не отдал публикацию. Возможно, требуется вход или доступ ограничен.":Explain(error??""));
-        var obj=Dict(ParseData(data));
+        var obj=ReadMedia(data);
         var entries=ArrayOf(Value(obj,"entries"));
         if(entries.Length>0)obj=Dict(entries[0]);
         var item=MediaItem(obj,url);
@@ -289,7 +315,7 @@ partial class App {
         string url=uri.AbsoluteUri;
         string data=Output("yt-dlp",Yt(url,"1:30")+"--ignore-no-formats-error --skip-download --dump-single-json --no-warnings -- "+Quote(url),out reason);
         if(string.IsNullOrWhiteSpace(data)||data.Trim()=="null")return result;
-        var post=Dict(ParseData(data));
+        var post=ReadMedia(data);
         var entries=ArrayOf(Value(post,"entries"));
         bool carousel=entries.Length>0;
         if(!carousel)entries=new object[]{post};
@@ -459,29 +485,64 @@ partial class App {
         }
     }
     void FetchFrom(Item item,string url,string target,Transfer task){
-        using(var response=Request(url,true,task)){
-            CheckResponse(response,item);
-            using(var cancel=task.Cancel.Token.Register(()=>response.Dispose()))
-            using(var stream=response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
-            using(var output=File.Create(target)){
-                if(stream.CanTimeout)stream.ReadTimeout=30000;
-                byte[] buffer=new byte[65536];
-                var watch=System.Diagnostics.Stopwatch.StartNew();
-                long count=0,last=0;
-                long total=response.Content.Headers.ContentLength??0;
-                int read;
-                while((read=stream.Read(buffer,0,buffer.Length))>0){
-                    task.Cancel.Token.ThrowIfCancellationRequested();
-                    output.Write(buffer,0,read);count+=read;
-                    Throttle(task,read);
-                    if(watch.ElapsedMilliseconds-last>250){
-                        last=watch.ElapsedMilliseconds;
-                        task.Report("Загрузка · "+(count/1048576.0).ToString("0.0")+" МБ",total>0?count*100.0/total:-1);
-                    }
-                }
-                if(count==0||(total>0&&count!=total))throw new Exception("Файл получен не полностью.");
+        for(int attempt=0;;attempt++){
+            task.Cancel.Token.ThrowIfCancellationRequested();
+            try{ReadDirect(item,url,target,task);return;}
+            catch(Exception e) when(attempt<2&&!task.Cancel.IsCancellationRequested&&
+                (e is IOException or OperationCanceledException||e is HttpRequestException h&&
+                    (h.StatusCode==null||(int)h.StatusCode>=500||(int)h.StatusCode==408))){
+                WaitRetry(task,attempt+1);
             }
         }
+    }
+    void ReadDirect(Item item,string url,string target,Transfer task){
+        var token=task.Cancel.Token;
+        string stamp=target+".etag";
+        long start=File.Exists(target)&&File.Exists(stamp)?new FileInfo(target).Length:0;
+        var state=start>0?File.ReadAllLines(stamp):Array.Empty<string>();
+        var identity=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(url)));
+        if(state.Length!=2||state[0]!=identity||!System.Net.Http.Headers.EntityTagHeaderValue.TryParse(state[1],out var tag)||tag.IsWeak)start=0;
+        using var request=new HttpRequestMessage(HttpMethod.Get,url);
+        request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36");
+        request.Headers.AcceptEncoding.ParseAdd("identity");
+        if(start>0){
+            request.Headers.Range=new System.Net.Http.Headers.RangeHeaderValue(start,null);
+            request.Headers.IfRange=new System.Net.Http.Headers.RangeConditionHeaderValue(System.Net.Http.Headers.EntityTagHeaderValue.Parse(state[1]));
+        }
+        using var response=client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).GetAwaiter().GetResult();
+        if(start>0&&response.StatusCode==HttpStatusCode.RequestedRangeNotSatisfiable){
+            File.Delete(stamp);ReadDirect(item,url,target,task);return;
+        }
+        response.EnsureSuccessStatusCode();CheckResponse(response,item);
+        var range=response.Content.Headers.ContentRange;
+        var etag=response.Headers.ETag;
+        if(response.StatusCode==HttpStatusCode.PartialContent){
+            if(range?.From!=start||range.Length==null||range.To!=range.Length-1||start>0&&etag!=null&&etag.ToString()!=state[1]){
+                File.Delete(stamp);throw new IOException("Сервер изменил файл. Повторите загрузку.");
+            }
+        }else start=0;
+        long total=range?.Length??response.Content.Headers.ContentLength??0;
+        CheckSpace(Path.GetDirectoryName(target),Math.Max(0,total-start));
+        using var stream=response.Content.ReadAsStream(token);
+        using var output=new FileStream(target,start>0?FileMode.Append:FileMode.Create,FileAccess.Write,FileShare.Read);
+        if(etag!=null&&!etag.IsWeak)File.WriteAllLines(stamp,new[]{identity,etag.ToString()});
+        else if(start==0)File.Delete(stamp);
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        var buffer=new byte[65536];
+        long count=start,last=0;
+        using var idle=CancellationTokenSource.CreateLinkedTokenSource(token);
+        while(true){
+            idle.CancelAfter(30000);
+            int read=stream.ReadAsync(buffer.AsMemory(),idle.Token).AsTask().GetAwaiter().GetResult();
+            if(read==0)break;
+            output.Write(buffer,0,read);count+=read;
+            Throttle(task,read);
+            if(watch.ElapsedMilliseconds-last>250){
+                last=watch.ElapsedMilliseconds;
+                task.Report((start>0?"Докачка · ":"Загрузка · ")+(count/1048576d).ToString("0.0")+" МБ",total>0?count*100d/total:-1);
+            }
+        }
+        if(count==0||total>0&&count!=total)throw new IOException("Файл получен не полностью.");
     }
     string Download(Item item,Choice choice,string quality,string directory,Transfer task){
         string ext=choice.Ext;
@@ -495,14 +556,23 @@ partial class App {
         string selector=choice.Type=="audio"?"ba/b":"bv*"+cap+"+ba/b"+cap+"/bv"+cap;
         bool subs=choice.Type=="subs"||choice.Type=="auto";
         string mode=subs?"--skip-download "+(choice.Type=="auto"?"--write-auto-subs":"--write-subs")+" --sub-langs "+Quote(quality)+" --sub-format srt/vtt/ass/ttml --convert-subs srt":"--no-simulate -f "+Quote(selector);
-        string args=Yt(item.Url,Math.Max(1,item.PostIndex).ToString())+mode+" --newline --progress --progress-delta 0.4 --fragment-retries 3 --abort-on-unavailable-fragments --progress-template "+Quote("download:P:%(progress._percent_str)s | %(progress._speed_str)s")+" -o "+Quote("source.%(ext)s")+(task.Reserved==0?"":" --limit-rate "+task.Reserved)+" -- "+Quote(item.Url);
-        string failure=Run("yt-dlp",args,directory,line=>{
+        string args=Yt(item.Url,Math.Max(1,item.PostIndex).ToString())+mode+" --continue --newline --progress --progress-delta 0.4 --fragment-retries 3 --abort-on-unavailable-fragments --progress-template "+Quote("download:P:%(progress._percent_str)s | %(progress._speed_str)s")+" -o "+Quote("source.%(ext)s");
+        string failure;
+        for(int pass=0;;pass++){
+        int share=Share();
+        int fragments=share>0?1:Math.Max(1,FragmentCount>>pass);
+        string options=" --concurrent-fragments "+fragments+(share==0?"":" --limit-rate "+share)+" -- "+Quote(item.Url);
+        failure=Run("yt-dlp",args+options,directory,line=>{
             var match=Regex.Match(line,@"^P:\s*([\d.]+)%");
             double percent;
             if(match.Success&&double.TryParse(match.Groups[1].Value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out percent))task.Report("Загрузка · "+line.Substring(2).Trim(),percent);
-        },task);
+        },task,rate:!subs&&pass<3?share:-1);
+        if(failure=="rebalance"){task.Report("Перераспределяю скорость…");continue;}
+        if(pass>=2||failure==null||!Regex.IsMatch(failure,@"timed out|connection reset|HTTP Error 50[234]",RegexOptions.IgnoreCase))break;
+        WaitRetry(task,pass+1);
+        }
         if(failure!=null)throw new Exception(Explain(failure));
-        string result=Directory.GetFiles(directory,subs?"*.srt":"source.*").FirstOrDefault(path=>!path.EndsWith(".part"));
+        string result=Directory.GetFiles(directory,subs?"*.srt":"source.*").Where(path=>!Regex.IsMatch(path,@"\.(part|ytdl|tmp)(-|$)|\.part-Frag|\.temp\.",RegexOptions.IgnoreCase)).OrderBy(path=>Path.GetFileName(path).Count(c=>c=='.')).FirstOrDefault();
         if(result==null)throw new Exception("Сайт не вернул выбранный файл.");
         return result;
     }
@@ -525,7 +595,15 @@ partial class App {
     }
     string Prepare(Item item,Choice choice,string quality,string directory,Transfer task,bool fast,int rate){
         string source;
-        try{source=Download(item,choice,quality,directory,task);}
+        string saved=Path.Combine(directory,"ready.txt");
+        try{
+            string previous=File.Exists(saved)?File.ReadAllText(saved):"";
+            if(previous.Length>0&&Path.GetFileName(previous)==previous&&File.Exists(Path.Combine(directory,previous)))source=Path.Combine(directory,previous);
+            else{
+                source=Download(item,choice,quality,directory,task);
+                File.WriteAllText(saved,Path.GetFileName(source));
+            }
+        }
         finally{ReleaseNetwork(task);}
         task.Cancel.Token.ThrowIfCancellationRequested();
         string ext=choice.Ext;
@@ -533,14 +611,16 @@ partial class App {
         bool picture=choice.Type=="photo"||choice.Type=="cover";
         bool copy=choice.Type=="video"&&fast&&ext!="avi"&&ext!="flv";
         if(copy&&Path.GetExtension(source).ToLowerInvariant()=="."+ext)return source;
+        CheckSpace(directory,new FileInfo(source).Length);
         task.Report("Подготовка "+ext.ToUpperInvariant()+"…");
         string result=Path.Combine(directory,"result."+ext);
-        string command="-nostdin -v error -protocol_whitelist file,pipe -i "+Quote(source)+(choice.Type=="audio"?" -map 0:a:0 ":picture?" -frames:v 1 -q:v 2 ":" -map 0:v:0 -map 0:a:0? ")+"-map_metadata -1 ";
+        string command="-nostdin -v error -nostats -progress pipe:1 -protocol_whitelist file,pipe -i "+Quote(source)+(choice.Type=="audio"?" -map 0:a:0 ":picture?" -frames:v 1 -q:v 2 ":" -map 0:v:0 -map 0:a:0? ")+"-map_metadata -1 ";
         string bitrateValue=rates[rate].Split(' ')[0]+"k";
-        int threads=choice.Type=="video"?Math.Clamp(Environment.ProcessorCount-2,1,16):2;
+        int threads=choice.Type=="video"?CpuThreads:2;
         Func<string,string> convert=options=>Run("ffmpeg",command+options+" -threads "+threads+" -y "+Quote(result),directory,line=>{},task);
         task.Report("Ожидание конвертации");
-        converters.Wait(task.Cancel.Token);
+        var gate=picture||choice.Type=="audio"?lightConverters:converters;
+        gate.Wait(task.Cancel.Token);
         try{
         string error=copy?convert("-c copy"):"convert";
         bool h264=choice.Type=="video"&&new[]{"mp4","mov","mkv","m4v","ts","flv"}.Contains(ext);
@@ -559,6 +639,6 @@ partial class App {
         }
         if(error!=null||!File.Exists(result))throw new Exception("Не удалось преобразовать файл. Проверьте место на диске или выберите другой формат.");
         return result;
-        }finally{converters.Release();}
+        }finally{gate.Release();}
     }
 }
